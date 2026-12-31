@@ -144,6 +144,29 @@ export interface KnotTemplate {
   idealPressure: number;
 }
 
+export type FootStructureId = 'high_arch' | 'broad_flat' | 'petite_soft' | 'long_narrow';
+
+export interface FootStructureProfile {
+  id: FootStructureId;
+  name: string;
+  japaneseName: string;
+  icon: string;
+  heightScale: number;
+  widthScale: number;
+  outwardSplay: number;
+  stanceGapScale: number;
+  anatomyNote: string;
+  techniqueSummary: string;
+  stage2NeedsTopInstep: boolean;
+  stage3RequiresTightCircles: boolean;
+  stage3PrefersDeepHold: boolean;
+  stage4TargetReflexPoints: number;
+  stage4TargetToes: number;
+  stage4NeedsBreathSync: boolean;
+  maxComfortGlideSpeed: number;
+  minEffectiveOilPressure: number;
+}
+
 export interface ClientProfile {
   id: string;
   name: string;
@@ -155,6 +178,7 @@ export interface ClientProfile {
   robeColor: string;
   bio: string;
   complaint: string;
+  structure: FootStructureProfile;
   favoriteOil: AromaOilId;
   preferredTemp: WaterTemp;
   idealPressure: number; // 1.0 - 4.0

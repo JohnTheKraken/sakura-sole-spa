@@ -78,6 +78,9 @@ export class SpaSessionController {
 
   public expression: ClientExpression = 'neutral';
   public dialogueText: string;
+  public techniqueFeedback = '';
+  public techniqueFeedbackKind: 'bonus' | 'coach' | 'none' = 'none';
+  private techniqueFeedbackTimer = 0;
   private dialogueCooldown = 0;
   private expressionTimer = 0;
   private autoFlipTimer = 0;
@@ -172,6 +175,12 @@ export class SpaSessionController {
     }));
 
     this.reflexPoints = createReflexologyPoints();
+    if (client.structure.id === 'broad_flat') {
+      // Broad flat-arch sprinter heels hold denser tension and love 3 deep anchor pulses
+      for (const pt of this.reflexPoints) {
+        if (pt.id === 'left-shitsumin') pt.pulsesRequired = 3;
+      }
+    }
     this.toes = createToeJoints();
     this.recomputeLayouts();
 
@@ -204,7 +213,13 @@ export class SpaSessionController {
   }
 
   private recomputeLayouts(): void {
-    this.layouts = computeFootLayouts(this.canvasW, this.canvasH, this.view, this.focusMode);
+    this.layouts = computeFootLayouts(
+      this.canvasW,
+      this.canvasH,
+      this.view,
+      this.focusMode,
+      this.client.structure,
+    );
   }
 
   public setOil(oil: AromaOilId): void {
@@ -323,15 +338,28 @@ export class SpaSessionController {
     this.breathPhase = (this.breathPhase + safeDt * 1.45) % (Math.PI * 2);
 
     if (this.dialogueCooldown > 0) this.dialogueCooldown -= safeDt;
+    if (this.techniqueFeedbackTimer > 0) {
+      this.techniqueFeedbackTimer -= safeDt;
+      if (this.techniqueFeedbackTimer <= 0) {
+        this.techniqueFeedback = '';
+        this.techniqueFeedbackKind = 'none';
+      }
+    }
     if (this.autoFlipTimer > 0) {
       this.autoFlipTimer -= safeDt;
       if (this.autoFlipTimer <= 0) {
         this.autoFlipTimer = 0;
-        const stillNeedsFlip =
+        const knotNeedsFlip =
           this.stage === 'knead_knots' &&
           this.knots.filter((k) => !k.released && k.view === this.view).length === 0 &&
           this.knots.filter((k) => !k.released && k.view !== this.view).length > 0;
-        if (stillNeedsFlip) {
+        const oilInstepNeedsFlip =
+          this.stage === 'oil_glide' &&
+          this.client.structure.stage2NeedsTopInstep &&
+          this.view === 'sole' &&
+          this.computeAverageZoneMetric('oilCoverage') >= 84 &&
+          this.computeInstepOilCoverage() < 70;
+        if (knotNeedsFlip || oilInstepNeedsFlip) {
           this.view = this.view === 'sole' ? 'top' : 'sole';
           this.activeToeId = null;
           this.recomputeLayouts();
@@ -339,7 +367,11 @@ export class SpaSessionController {
           this.spawnFloatingText(
             this.canvasW * 0.5,
             this.canvasH * 0.24,
-            this.view === 'top' ? 'Top Instep View — Final Knot!' : 'Sole View — Remaining Knots!',
+            oilInstepNeedsFlip
+              ? 'Top Instep View — Glide Seiza Oil!'
+              : this.view === 'top'
+                ? 'Top Instep View — Final Knot!'
+                : 'Sole View — Remaining Knots!',
             '#fff2be',
           );
           this.callbacks.onHudUpdate();
@@ -621,6 +653,7 @@ export class SpaSessionController {
     }
 
     // EFFLEURAGE OIL GLIDING (or Jade Roller when not kneading a knot)
+    const struct = this.client.structure;
     const rollerOnKnot =
       this.tool === 'jade_roller' &&
       (this.stage === 'knead_knots' || Boolean(this.findNearestKnot(foot, lx, ly)));
@@ -637,20 +670,79 @@ export class SpaSessionController {
       if (metrics.smoothSpeed > 18) {
         this.audio.updateTactileFoley(true, metrics.smoothSpeed, 'oil', evalP.status === 'sweet_spot');
 
-        if (evalP.status === 'ticklish' && metrics.smoothSpeed > 260) {
+        // Aoi's Petite Soft-Cushioned feet are ticklish to rushed fast gliding!
+        if (metrics.smoothSpeed > struct.maxComfortGlideSpeed + 45 && this.client.ticklishness > 0.6) {
+          this.setTechniqueFeedback('💡 Slow down — petite soft soles are super ticklish!', 'coach');
+          this.triggerTickle();
+        } else if (evalP.status === 'ticklish' && metrics.smoothSpeed > 260) {
           this.triggerTickle();
         } else if (evalP.status === 'too_hard') {
           this.triggerWince();
         } else {
           const elixirMult = this.unlockedUpgrades.has('camellia_elixir') ? 1.35 : 1.0;
           const glideMult = 0.65 + metrics.glideQuality * 1.15;
+          let structureMult = 1.0;
+
+          if (struct.id === 'high_arch' && zone === 'arch') {
+            structureMult = 1.85;
+            this.setTechniqueFeedback('🩰 High-Arch Sweep ×1.85!', 'bonus');
+          } else if (struct.id === 'broad_flat') {
+            if (effectivePressure >= struct.minEffectiveOilPressure) {
+              structureMult = 1.55;
+              this.setTechniqueFeedback('⚡ Firm Runner Strip ×1.55!', 'bonus');
+            } else {
+              structureMult = 0.42;
+              this.setTechniqueFeedback('💡 Scroll UP (2.5+) — broad sprinter soles need firm strips!', 'coach');
+            }
+          } else if (struct.id === 'petite_soft') {
+            if (metrics.smoothSpeed <= struct.maxComfortGlideSpeed) {
+              structureMult = 1.8;
+              this.setTechniqueFeedback('☁️ Silky Slow Flow ×1.8!', 'bonus');
+            } else {
+              structureMult = 0.6;
+              this.setTechniqueFeedback('💡 Slow your glide for petite soft cushions!', 'coach');
+            }
+          } else if (struct.id === 'long_narrow' && this.view === 'top' && zone === 'instep') {
+            structureMult = 1.85;
+            this.setTechniqueFeedback('🌿 Seiza Instep Glide ×1.85!', 'bonus');
+          }
+
           if (zone) {
             const z = this.zones[foot][zone];
-            z.oilCoverage = Math.min(100, z.oilCoverage + dt * 44 * glideMult * elixirMult);
+            z.oilCoverage = Math.min(100, z.oilCoverage + dt * 44 * glideMult * elixirMult * structureMult);
             z.warmth = Math.min(100, z.warmth + dt * 24);
+            // When gliding on Top View over Yuki's instep, also nourish instep zone generously
+            if (this.view === 'top') {
+              this.zones[foot].instep.oilCoverage = Math.min(
+                100,
+                this.zones[foot].instep.oilCoverage + dt * 52 * glideMult * elixirMult,
+              );
+            }
           }
+
+          // For Yuki's long narrow Seiza feet: auto-flip to Top Instep once soles are glossy!
+          if (
+            this.stage === 'oil_glide' &&
+            struct.stage2NeedsTopInstep &&
+            this.view === 'sole' &&
+            this.autoFlipTimer <= 0 &&
+            this.computeAverageZoneMetric('oilCoverage') >= 84 &&
+            this.computeInstepOilCoverage() < 70
+          ) {
+            this.autoFlipTimer = 0.95;
+            this.spawnFloatingText(
+              this.canvasW * 0.5,
+              this.canvasH * 0.28,
+              'Soles glossy! Flipping to Top Instep for Seiza glide...',
+              '#d8f3dc',
+            );
+          }
+
           this.flowCombo = Math.min(100, this.flowCombo + dt * 18 * metrics.glideQuality);
-          this.bliss = Math.min(100, this.bliss + dt * (2.8 + metrics.glideQuality * 2.2));
+          this.bliss = Math.min(
+            100,
+            this.bliss + dt * (2.6 + metrics.glideQuality * 2.1) * Math.min(1.5, structureMult),
+          );
 
           if (Math.random() < dt * 7 && metrics.glideQuality > 0.55) {
             this.spawnParticle({
@@ -705,8 +797,46 @@ export class SpaSessionController {
 
       if (targetKnot) {
         const masteryMult = this.unlockedUpgrades.has('master_shiatsu') ? 1.3 : 1.0;
-        // Circular kneading gives a huge multiplier; steady thumb pressure still makes gentle progress!
-        const gestureBonus = 0.55 + metrics.circularity * 1.45 + Math.min(0.45, metrics.angularSpeed * 0.14);
+        let gestureBonus = 0.55 + metrics.circularity * 1.45 + Math.min(0.45, metrics.angularSpeed * 0.14);
+
+        // Structure-specific kneading physics!
+        if (struct.stage3RequiresTightCircles) {
+          // Hana (High-Arch Pointe): tight circular kneading unlocks deeply curved arch knots!
+          if (metrics.circularity >= 0.32) {
+            gestureBonus *= 1.35;
+            this.setTechniqueFeedback('🩰 Tight Arch Circle ×1.35!', 'bonus');
+          } else {
+            gestureBonus *= 0.45;
+            this.setTechniqueFeedback('💡 Draw tight circles to melt high-arch pointe knots!', 'coach');
+          }
+        } else if (struct.stage3PrefersDeepHold) {
+          // Ren (Broad Flat-Arch Sprinter): heavy deep Shiatsu pressure (or RMB boost) melts thick heel knots!
+          if (effectivePressure >= 3.4 || this.rightMouseBoost) {
+            gestureBonus = Math.max(gestureBonus, 1.55) * 1.25;
+            this.setTechniqueFeedback('⚡ Deep Sprinter Shiatsu ×1.8!', 'bonus');
+          } else {
+            gestureBonus *= 0.72;
+            this.setTechniqueFeedback('💡 Hold RMB or scroll to Deep Shiatsu (3.5+) for runner heels!', 'coach');
+          }
+        } else if (struct.id === 'petite_soft') {
+          // Aoi (Petite Soft-Cushioned): slow gentle circles work magic; rushed motion tickles!
+          if (metrics.smoothSpeed > 300) {
+            this.setTechniqueFeedback('💡 Ease speed — gentle slow circles work best on petite soles!', 'coach');
+            this.triggerTickle();
+            return;
+          }
+          if (metrics.smoothSpeed <= 220 && effectivePressure <= 2.35) {
+            gestureBonus *= 1.45;
+            this.setTechniqueFeedback('☁️ Gentle Cushion Melt ×1.45!', 'bonus');
+          }
+        } else if (struct.id === 'long_narrow') {
+          // Yuki (Long Narrow Seiza Instep): poised smooth circular rhythm
+          if (metrics.circularity >= 0.22) {
+            gestureBonus *= 1.25;
+            this.setTechniqueFeedback('🌿 Poised Meridian Knead ×1.25!', 'bonus');
+          }
+        }
+
         const meltRate = dt * 26 * evalP.accuracy * gestureBonus * masteryMult;
         targetKnot.tension = Math.max(0, targetKnot.tension - meltRate);
         this.bliss = Math.min(100, this.bliss + dt * 4.5 * evalP.accuracy);
@@ -740,7 +870,6 @@ export class SpaSessionController {
           this.spawnFloatingText(this.pointer.x, this.pointer.y - 18, `${targetKnot.name} Released!`, '#fff0a8');
           this.say(this.pickRandom(this.client.dialogue.knotReleased), 'bliss');
 
-          // If this was the last knot on the current view and knots remain on the other view, auto-flip smoothly!
           const leftOnCurrent = this.knots.filter((k) => !k.released && k.view === this.view).length;
           const leftOnOther = this.knots.filter((k) => !k.released && k.view !== this.view).length;
           if (this.stage === 'knead_knots' && leftOnCurrent === 0 && leftOnOther > 0) {
@@ -758,7 +887,6 @@ export class SpaSessionController {
           this.callbacks.onHudUpdate();
         }
       } else if (metrics.smoothSpeed > 18) {
-        // Free relaxing kneading anywhere on the foot still feels great!
         this.bliss = Math.min(100, this.bliss + dt * 2.2);
       }
       return;
@@ -781,8 +909,18 @@ export class SpaSessionController {
       }
 
       if (pt && !pt.completed) {
-        // Reward steady hold synchronized with gentle breath ring
-        const breathBonus = 0.8 + 0.45 * (0.5 + 0.5 * Math.sin(this.breathPhase));
+        const wave = Math.sin(this.breathPhase); // -1..+1
+        let breathBonus = 0.8 + 0.45 * (0.5 + 0.5 * wave);
+        if (struct.stage4NeedsBreathSync) {
+          // Yuki (Long Narrow Seiza Instep): pulsing in harmony with the expanding golden ring gives 2.2x charge!
+          if (wave > 0.2) {
+            breathBonus = 2.15;
+            this.setTechniqueFeedback('🌿 Breath-Synced Meridian ×2.15!', 'bonus');
+          } else {
+            breathBonus = 0.5;
+            this.setTechniqueFeedback('💡 Hold as the golden zen ring expands for Breath-Sync!', 'coach');
+          }
+        }
         const stability = metrics.smoothSpeed < 70 ? 1.15 : 0.55;
         pt.holdProgress = Math.min(1, pt.holdProgress + dt * 0.72 * breathBonus * stability);
         this.bliss = Math.min(100, this.bliss + dt * 3.8);
@@ -799,7 +937,12 @@ export class SpaSessionController {
             this.spawnFloatingText(this.pointer.x, this.pointer.y - 18, `${pt.japaneseName} Balanced!`, '#ffe694');
             this.say(this.pickRandom(this.client.dialogue.reflexHit), 'bliss');
           } else {
-            this.spawnFloatingText(this.pointer.x, this.pointer.y - 16, 'Pulse 1/2 — Hold Again', '#fff6d6');
+            this.spawnFloatingText(
+              this.pointer.x,
+              this.pointer.y - 16,
+              `Pulse ${pt.pulsesCompleted}/${pt.pulsesRequired} — Hold Again`,
+              '#fff6d6',
+            );
           }
           this.callbacks.onHudUpdate();
         }
@@ -812,10 +955,17 @@ export class SpaSessionController {
       if (metrics.smoothSpeed > 15) {
         this.audio.updateTactileFoley(true, metrics.smoothSpeed, 'stone', true);
         const stoneBonus = this.unlockedUpgrades.has('volcanic_basalt') ? 1.4 : 1.0;
-        const blissBonus = this.unlockedUpgrades.has('volcanic_basalt') ? 1.15 : 1.0;
+        const petiteThermal = struct.id === 'petite_soft' ? 1.45 : 1.0;
+        const blissBonus = (this.unlockedUpgrades.has('volcanic_basalt') ? 1.15 : 1.0) * petiteThermal;
+        if (petiteThermal > 1) {
+          this.setTechniqueFeedback('☁️ Petite Cushion Thermal Bliss ×1.45!', 'bonus');
+        }
         if (zone) {
           const z = this.zones[foot][zone];
-          z.stoneGlow = Math.min(100, z.stoneGlow + dt * 42 * (0.7 + metrics.glideQuality) * stoneBonus);
+          z.stoneGlow = Math.min(
+            100,
+            z.stoneGlow + dt * 42 * (0.7 + metrics.glideQuality) * stoneBonus * petiteThermal,
+          );
           z.warmth = 100;
         }
         this.bliss = Math.min(100, this.bliss + dt * 4.2 * blissBonus);
@@ -843,6 +993,12 @@ export class SpaSessionController {
     }
   }
 
+  private setTechniqueFeedback(text: string, kind: 'bonus' | 'coach'): void {
+    this.techniqueFeedback = text;
+    this.techniqueFeedbackKind = kind;
+    this.techniqueFeedbackTimer = 1.9;
+  }
+
   private triggerTickle(): void {
     this.tickleTwitch = 1.0;
     this.tickleCount++;
@@ -864,6 +1020,8 @@ export class SpaSessionController {
   }
 
   public getStageStatus(): StageStatus {
+    const struct = this.client.structure;
+
     if (this.stage === 'soak') {
       const progress = this.soakTowelPhase
         ? 50 + this.towelDryness * 0.5
@@ -881,14 +1039,42 @@ export class SpaSessionController {
     }
 
     if (this.stage === 'oil_glide') {
-      const avg = this.computeAverageZoneMetric('oilCoverage');
+      const soleAvg = this.computeAverageZoneMetric('oilCoverage');
+      if (struct.stage2NeedsTopInstep) {
+        const instepAvg = this.computeInstepOilCoverage();
+        const combined = soleAvg * 0.65 + instepAvg * 0.35;
+        const needsFlipToTop = this.view === 'sole' && soleAvg >= 82 && instepAvg < 72;
+        const needsFlipToSole = this.view === 'top' && instepAvg >= 78 && soleAvg < 78;
+        const needsFlip = needsFlipToTop || needsFlipToSole;
+        return {
+          id: 'oil_glide',
+          label: 'Stage 2 · Seiza Sole & Instep Effleurage',
+          japaneseLabel: 'オイル流し',
+          instruction: needsFlipToTop
+            ? 'Soles silky! Flip to Top Instep to glide warm oil across Yuki’s long Seiza insteps'
+            : needsFlipToSole
+              ? 'Instep complete! Flip back to Soles to finish remaining coverage'
+              : `Long Narrow Seiza feet need oil on BOTH Soles (${Math.round(soleAvg)}%) & Top Insteps (${Math.round(instepAvg)}%)`,
+          progress: Math.round(combined),
+          readyToAdvance: soleAvg >= 78 && instepAvg >= 72,
+          needsViewFlip: needsFlip,
+          flipButtonLabel: needsFlipToTop ? '🔄 Flip to Top Instep (Seiza Oil)' : '🔄 Flip to Soles',
+        };
+      }
+
+      const techTip =
+        struct.id === 'high_arch'
+          ? 'Sweep long strokes up her curved inner arches (1.85× bonus) across both soles'
+          : struct.id === 'broad_flat'
+            ? 'Use Firm pressure (2.5+) for deep full-length runner strips across her broad soles'
+            : 'Use slow, unhurried silky strokes (Gentle pressure) so her petite soles don’t tickle';
       return {
         id: 'oil_glide',
         label: 'Stage 2 · Aromatic Oil Effleurage',
         japaneseLabel: 'オイル流し',
-        instruction: 'Hold LMB and glide in long, smooth strokes from heel to toes across both soles to build silky coverage',
-        progress: Math.round(avg),
-        readyToAdvance: avg >= 82,
+        instruction: techTip,
+        progress: Math.round(soleAvg),
+        readyToAdvance: soleAvg >= 82,
       };
     }
 
@@ -899,13 +1085,20 @@ export class SpaSessionController {
       const otherViewKnots = this.knots.filter((k) => !k.released && k.view !== this.view).length;
       const needsFlip = currentViewKnots === 0 && otherViewKnots > 0;
       const otherLabel = this.view === 'sole' ? 'Top Instep' : 'Soles';
+      const techTip = struct.stage3RequiresTightCircles
+        ? `High-Arch Pointe: draw TIGHT CIRCLES on knots at Firm pressure (${released}/${total})`
+        : struct.stage3PrefersDeepHold
+          ? `Broad Sprinter: use DEEP SHIATSU (3.5–4 or Hold RMB) to melt dense heel spurs (${released}/${total})`
+          : struct.id === 'petite_soft'
+            ? `Petite Soft-Cushioned: use SLOW GENTLE circles at 1.8–2.2 pressure (${released}/${total})`
+            : `Long Narrow Seiza: smooth balanced kneading on instep & sole knots (${released}/${total})`;
       return {
         id: 'knead_knots',
         label: 'Stage 3 · Deep Knot Kneading',
         japaneseLabel: '揉みほぐし',
         instruction: needsFlip
           ? `This side is completely relaxed! Flip to ${otherLabel} (${otherViewKnots} knot${otherViewKnots > 1 ? 's' : ''} remaining)`
-          : `Draw tight circles with LMB on glowing knots & tune pressure with Scroll Wheel (${released}/${total} melted)`,
+          : techTip,
         progress: Math.round((released / Math.max(1, total)) * 100),
         readyToAdvance: released >= total,
         needsViewFlip: needsFlip,
@@ -916,8 +1109,8 @@ export class SpaSessionController {
     if (this.stage === 'reflexology') {
       const ptsDone = this.reflexPoints.filter((p) => p.completed).length;
       const toesDone = this.toes.filter((t) => t.released).length;
-      const targetPts = 4;
-      const targetToes = 5;
+      const targetPts = struct.stage4TargetReflexPoints;
+      const targetToes = struct.stage4TargetToes;
       const pRatio = Math.min(1, ptsDone / targetPts);
       const tRatio = Math.min(1, toesDone / targetToes);
       const pct = Math.round((pRatio * 0.55 + tRatio * 0.45) * 100);
@@ -925,13 +1118,14 @@ export class SpaSessionController {
       const otherPts = this.reflexPoints.filter((p) => !p.completed && p.view !== this.view).length;
       const needsFlip = ptsDone < targetPts && currentPts === 0 && otherPts > 0;
       const otherLabel = this.view === 'sole' ? 'Top Instep' : 'Soles';
+      const syncHint = struct.stage4NeedsBreathSync ? ' in sync with the expanding breath ring' : '';
       return {
         id: 'reflexology',
         label: 'Stage 4 · Ashitsubo & Toe Stretch',
         japaneseLabel: '足つぼ・指伸ばし',
         instruction: needsFlip
-          ? `Flip to ${otherLabel} to reach the remaining glowing meridian points (${ptsDone}/${targetPts})`
-          : `Hold Shiatsu thumb on glowing meridian points (${ptsDone}/${targetPts}) & drag toes outward with Toe Stretch (${toesDone}/${targetToes})`,
+          ? `Flip to ${otherLabel} to balance the remaining glowing meridian points (${ptsDone}/${targetPts})`
+          : `Hold meridian points${syncHint} (${ptsDone}/${targetPts}) & stretch toes outward (${toesDone}/${targetToes})`,
         progress: pct,
         readyToAdvance: ptsDone >= targetPts && toesDone >= targetToes,
         needsViewFlip: needsFlip,
@@ -1089,6 +1283,10 @@ export class SpaSessionController {
       }
     }
     return count > 0 ? sum / count : 0;
+  }
+
+  private computeInstepOilCoverage(): number {
+    return (this.zones.left.instep.oilCoverage + this.zones.right.instep.oilCoverage) * 0.5;
   }
 
   private hitTestFoot(x: number, y: number): {

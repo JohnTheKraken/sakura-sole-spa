@@ -118,9 +118,13 @@ describe('Foot anatomy coordinate projection & hit-testing', () => {
     lastSole.tension = 1;
     session.setPressure(lastSole.idealPressure);
 
-    const layout = computeFootLayouts(980, 668, 'sole', 'both').find((l) => l.side === lastSole.foot)!;
+    const layout = computeFootLayouts(980, 668, 'sole', 'both', CLIENTS[0].structure).find(
+      (l) => l.side === lastSole.foot,
+    )!;
     const pos = localToScreen(layout, lastSole.lx, lastSole.ly);
     session.handlePointerDown(pos.x, pos.y, 0);
+    session.update(0.05);
+    session.update(0.05);
     session.update(0.05);
     session.update(0.05);
     session.update(0.05);
@@ -136,5 +140,34 @@ describe('Foot anatomy coordinate projection & hit-testing', () => {
     }
     expect(session.view).toBe('top');
     expect(session.getStageStatus().needsViewFlip).toBe(false);
+  });
+
+  it('gives each of the 4 clients a distinct foot structure, layout geometry, and technique rules', () => {
+    const ids = new Set(CLIENTS.map((c) => c.structure.id));
+    expect(ids.size).toBe(4);
+
+    const hana = CLIENTS.find((c) => c.id === 'hana')!;
+    const ren = CLIENTS.find((c) => c.id === 'ren')!;
+    const aoi = CLIENTS.find((c) => c.id === 'aoi')!;
+    const yuki = CLIENTS.find((c) => c.id === 'yuki')!;
+
+    const aoiL = computeFootLayouts(980, 668, 'sole', 'both', aoi.structure)[0];
+    const renL = computeFootLayouts(980, 668, 'sole', 'both', ren.structure)[0];
+    const yukiL = computeFootLayouts(980, 668, 'sole', 'both', yuki.structure)[0];
+    const hanaL = computeFootLayouts(980, 668, 'sole', 'both', hana.structure)[0];
+
+    // Distinct structural proportions & stance!
+    expect(aoiL.spriteHeight).toBeLessThan(yukiL.spriteHeight);
+    expect(renL.spriteWidth).toBeGreaterThan(yukiL.spriteWidth);
+    expect(Math.abs(hanaL.rotation)).toBeGreaterThan(Math.abs(yukiL.rotation));
+
+    // Distinct technique rules!
+    expect(hana.structure.stage3RequiresTightCircles).toBe(true);
+    expect(hana.structure.stage4TargetToes).toBe(7);
+    expect(ren.structure.stage3PrefersDeepHold).toBe(true);
+    expect(ren.structure.minEffectiveOilPressure).toBeGreaterThanOrEqual(2.5);
+    expect(aoi.structure.maxComfortGlideSpeed).toBeLessThan(300);
+    expect(yuki.structure.stage2NeedsTopInstep).toBe(true);
+    expect(yuki.structure.stage4NeedsBreathSync).toBe(true);
   });
 });

@@ -323,13 +323,15 @@ export class FootCanvasRenderer {
     const sx = layout.scaleX;
     const sy = layout.scaleY;
     const sh = layout.spriteHeight;
+    const baseViewAspect = state.view === 'sole' ? 309 / 780 : 326 / 778;
     const naturalAspect =
       sprite.loaded && sprite.img.naturalHeight > 0
         ? sprite.img.naturalWidth / sprite.img.naturalHeight
-        : layout.spriteWidth / layout.spriteHeight;
-    const sw = sh * naturalAspect;
-    // If a sprite is slightly wider because of an outer ankle bow/tassel (e.g. Yuki's kumihimo cord),
-    // align the inner/medial edge cleanly with the layout box so landmarks stay centered on the foot!
+        : baseViewAspect;
+    // Combine each sprite's true natural aspect ratio (capturing wider/narrower AI anatomy & bows)
+    // with the client's structural widthScale so all 4 bone structures are visually unmistakable!
+    const structureWidthBias = state.client.structure.widthScale / state.client.structure.heightScale;
+    const sw = sh * naturalAspect * Math.min(1.18, Math.max(0.84, structureWidthBias));
     const extraW = sw - layout.spriteWidth;
     const drawOffsetX =
       layout.viewerSlot === 'right' ? -layout.spriteWidth * 0.5 : -sw + layout.spriteWidth * 0.5;

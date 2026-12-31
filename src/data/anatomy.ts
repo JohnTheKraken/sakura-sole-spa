@@ -1,4 +1,11 @@
-import type { AcupressurePoint, FootSide, ToeJoint, Vec2, ZoneId } from './types';
+import type {
+  AcupressurePoint,
+  FootSide,
+  FootStructureProfile,
+  ToeJoint,
+  Vec2,
+  ZoneId,
+} from './types';
 
 /**
  * Calibrated local coordinate system locked to the AI-generated anime foot sprites:
@@ -314,9 +321,14 @@ export function computeFootLayouts(
   height: number,
   view: 'sole' | 'top',
   focusMode: 'both' | 'left' | 'right',
+  structure?: FootStructureProfile,
 ): FootScreenLayout[] {
-  // Exact trimmed sprite aspect ratios (width / height)
-  const spriteAspect = view === 'sole' ? 309 / 780 : 342 / 778;
+  const baseAspect = view === 'sole' ? 309 / 780 : 326 / 778;
+  const hScale = structure?.heightScale ?? 1.0;
+  const wScale = structure?.widthScale ?? 1.0;
+  const splay = structure?.outwardSplay ?? 0;
+  const gapScale = structure?.stanceGapScale ?? 1.0;
+  const spriteAspect = baseAspect * (wScale / hScale);
 
   // In sole view, viewer looks at bottoms of feet -> client's RIGHT is on viewer's LEFT
   // In top view, viewer looks down at tops -> client's LEFT is on viewer's LEFT
@@ -324,7 +336,8 @@ export function computeFootLayouts(
   const rightScreenSide: FootSide = view === 'sole' ? 'left' : 'right';
 
   if (focusMode !== 'both') {
-    const spriteH = Math.min(height * 0.86, width * 0.92 / spriteAspect);
+    const baseH = Math.min(height * 0.85, (width * 0.9) / spriteAspect);
+    const spriteH = baseH * Math.min(1.06, Math.max(0.84, hScale));
     const spriteW = spriteH * spriteAspect;
     const isOnViewerLeft = focusMode === leftScreenSide;
     return [
@@ -337,17 +350,18 @@ export function computeFootLayouts(
         scaleY: spriteH * 0.5,
         spriteWidth: spriteW,
         spriteHeight: spriteH,
-        rotation: 0,
+        rotation: isOnViewerLeft ? -splay * 0.5 : splay * 0.5,
       },
     ];
   }
 
-  // Fit comfortably below the top stage banner (~76px) down to the bottom edge
-  const maxH = Math.max(260, height - 86);
-  const spriteH = Math.min(maxH, (width * 0.34) / spriteAspect);
+  // Fit comfortably below the top stage banner (~84px) down to the bottom edge
+  const maxH = Math.max(260, height - 88);
+  const rawH = Math.min(maxH, (width * 0.34) / spriteAspect);
+  const spriteH = Math.min(maxH, rawH * hScale);
   const spriteW = spriteH * spriteAspect;
   const centerY = height - spriteH * 0.5 + 4;
-  const halfGap = Math.max(14, spriteW * 0.14);
+  const halfGap = Math.max(10, spriteW * 0.14 * gapScale);
 
   return [
     {
@@ -359,7 +373,7 @@ export function computeFootLayouts(
       scaleY: spriteH * 0.5,
       spriteWidth: spriteW,
       spriteHeight: spriteH,
-      rotation: 0,
+      rotation: -splay,
     },
     {
       side: rightScreenSide,
@@ -370,7 +384,7 @@ export function computeFootLayouts(
       scaleY: spriteH * 0.5,
       spriteWidth: spriteW,
       spriteHeight: spriteH,
-      rotation: 0,
+      rotation: splay,
     },
   ];
 }

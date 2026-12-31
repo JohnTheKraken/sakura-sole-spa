@@ -228,6 +228,7 @@ class SakuraSoleSpaApp {
           </div>
           <p class="client-bio">${c.bio}</p>
           <div class="client-prefs">
+            <span class="pref-tag" style="background:var(--sakura-soft);color:#932e50;">${c.structure.icon} ${c.structure.name}</span>
             <span class="pref-tag">💧 ${oil.name}</span>
             <span class="pref-tag">🔥 ${c.preferredTemp === 'hot' ? 'Hot Soak' : 'Warm Soak'}</span>
             <span class="pref-tag">👐 ${pressureLabel(c.idealPressure)}</span>
@@ -358,6 +359,16 @@ class SakuraSoleSpaApp {
             </div>
 
             <div class="dialogue-box" id="dialogue-box">${this.session.dialogueText}</div>
+
+            <div class="structure-card">
+              <div class="structure-header">
+                <span>${c.structure.icon} ${c.structure.name}</span>
+                <span class="client-jp">${c.structure.japaneseName}</span>
+              </div>
+              <div class="structure-note">${c.structure.anatomyNote}</div>
+              <div class="structure-tech">✦ ${c.structure.techniqueSummary}</div>
+              <div class="technique-pill" id="technique-pill" style="display:none"></div>
+            </div>
 
             <div class="meter-block">
               <div class="meter-label-row">
@@ -572,6 +583,17 @@ class SakuraSoleSpaApp {
 
     const dlg = this.root.querySelector('#dialogue-box');
     if (dlg) dlg.textContent = s.dialogueText;
+
+    const techPill = this.root.querySelector<HTMLElement>('#technique-pill');
+    if (techPill) {
+      if (s.techniqueFeedback && s.techniqueFeedbackKind !== 'none') {
+        techPill.style.display = 'block';
+        techPill.className = `technique-pill ${s.techniqueFeedbackKind}`;
+        techPill.textContent = s.techniqueFeedback;
+      } else {
+        techPill.style.display = 'none';
+      }
+    }
 
     // Bliss meter
     const blissPct = Math.round(s.bliss);
