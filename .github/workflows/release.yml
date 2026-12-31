@@ -1,0 +1,90 @@
+name: Release Sakura Sole Spa
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies and build
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npx vite build --base=./
+
+      - name: Package SakuraSoleSpa-Portable.zip and update.json
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          mkdir -p release/_stage/Game
+          cp -r dist/* release/_stage/Game/
+
+          (cd release/_stage && zip -rq ../SakuraSoleSpa-Portable.zip .)
+          if [ -f sakura-sole-spa.jpg ]; then
+            cp sakura-sole-spa.jpg release/sakura-sole-spa.jpg
+          fi
+
+          VERSION="${RELEASE_TAG#v}"
+          SIZE=$(stat -c%s release/SakuraSoleSpa-Portable.zip)
+          HASH=$(sha1sum release/SakuraSoleSpa-Portable.zip | awk '{print $1}')
+          DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          cat <<EOF > release/update.json
+          {
+            "format": 1,
+            "id": "sakura-sole-spa",
+            "name": "Sakura Sole Spa",
+            "version": "${VERSION}",
+            "date": "${DATE}",
+            "size": ${SIZE},
+            "notes": [
+              "Cozy Kyoto anime foot massage & reflexology salon simulator with tactile mouse-movement physics",
+              "5-stage Japanese spa treatments (Hinoki Soak, Effleurage Oil Gliding, Deep Knot Kneading, Ashitsubo Reflexology & Toe Stretching, Hot Stone Finale) across 4 expressive anime clients"
+            ],
+            "download": "https://github.com/JohnTheKraken/sakura-sole-spa/releases/download/${RELEASE_TAG}/SakuraSoleSpa-Portable.zip",
+            "hash": "${HASH}"
+          }
+          EOF
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+          ASSETS=(release/SakuraSoleSpa-Portable.zip release/update.json)
+          if [ -f release/sakura-sole-spa.jpg ]; then
+            ASSETS+=(release/sakura-sole-spa.jpg)
+          fi
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$RELEASE_TAG" \
+              --title "Sakura Sole Spa ${VERSION}" \
+              --notes "- Initial Kraken Games Studio release of Sakura Sole Spa
+          - Installable and playable directly inside Kraken Launcher" \
+              "${ASSETS[@]}"
+          fi

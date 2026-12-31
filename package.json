@@ -1,0 +1,19 @@
+{
+  "name": "sakura-sole-spa",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5186",
+    "build": "tsc --noEmit && vite build --base=./",
+    "preview": "vite preview --host 0.0.0.0 --port 5186",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.2.4"
+  }
+}
