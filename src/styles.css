@@ -454,16 +454,26 @@ button:focus-visible {
 }
 
 .portrait-frame img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+  opacity: 0;
+  transition: opacity 0.24s ease;
+  pointer-events: none;
+}
+
+.portrait-frame img.active-mood {
+  opacity: 1;
 }
 
 .mood-badge {
   position: absolute;
   bottom: 8px;
   left: 8px;
+  z-index: 3;
   padding: 4px 10px;
   border-radius: 999px;
   background: rgba(252, 246, 237, 0.94);
@@ -742,6 +752,19 @@ button:focus-visible {
   font-weight: 700;
   box-shadow: 0 5px 14px rgba(61, 118, 78, 0.35);
   animation: pulseReady 1.5s infinite;
+  white-space: nowrap;
+}
+
+.btn-banner-flip {
+  padding: 8px 15px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #e26d93, #c94c74);
+  color: #fffef9;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 5px 14px rgba(201, 76, 116, 0.38);
+  animation: pulseReady 1.3s infinite;
+  white-space: nowrap;
 }
 
 @keyframes pulseReady {

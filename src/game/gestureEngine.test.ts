@@ -9,7 +9,10 @@ import {
   screenToLocal,
 } from '../data/anatomy';
 import { CLIENTS } from '../data/clients';
+import type { ClientExpression } from '../data/types';
+import { SpaAudioEngine } from '../audio/spaAudio';
 import { evaluatePressure, GestureEngine } from './gestureEngine';
+import { SpaSessionController } from './sessionController';
 
 describe('GestureEngine tactile mouse recognition', () => {
   it('recognizes steady circular kneading motion', () => {
@@ -66,19 +69,72 @@ describe('Foot anatomy coordinate projection & hit-testing', () => {
     }
   });
 
-  it('classifies anatomical zones and validates all client knots lie on the foot', () => {
+  it('classifies anatomical zones and validates all client knots and 6 emotion portraits', () => {
     expect(isPointOnFoot(0, 0.65)).toBe(true);
     expect(isPointOnFoot(2.5, 2.5)).toBe(false);
-    expect(classifyZone(0, 0.68, false)).toBe('heel');
-    expect(classifyZone(-0.14, 0.1, false)).toBe('arch');
-    expect(classifyZone(-0.23, -0.84, false)).toBe('toes');
+    expect(classifyZone(0, 0.45, false)).toBe('heel');
+    expect(classifyZone(-0.14, 0.06, false)).toBe('arch');
+    expect(classifyZone(-0.23, -0.8, false)).toBe('toes');
     expect(createToeJoints()).toHaveLength(10);
     expect(createReflexologyPoints().length).toBeGreaterThanOrEqual(6);
 
+    const moods: ClientExpression[] = ['neutral', 'happy', 'bliss', 'ticklish', 'wince', 'sleepy'];
     for (const client of CLIENTS) {
+      for (const mood of moods) {
+        expect(client.portraits[mood]).toContain(`${client.id}-${mood}.jpg`);
+      }
       for (const knot of client.knotTemplates) {
         expect(isPointOnFoot(knot.lx, knot.ly, true)).toBe(true);
       }
     }
+  });
+
+  it('flags needsViewFlip and auto-flips on Stage 3 when all sole knots are cleared', () => {
+    const audio = new SpaAudioEngine({
+      muted: true,
+      musicVolume: 0,
+      foleyVolume: 0,
+      ambienceVolume: 0,
+    });
+    const session = new SpaSessionController(CLIENTS[0], 'career', [], audio, {
+      onHudUpdate: () => {},
+      onStageChanged: () => {},
+      onSessionComplete: () => {},
+    });
+    session.setCanvasSize(980, 668);
+    // Advance to Stage 3 (knead_knots)
+    session.advanceStage();
+    session.advanceStage();
+    expect(session.stage).toBe('knead_knots');
+    expect(session.view).toBe('sole');
+
+    // Clear 3 of 4 sole knots, then knead the 4th sole knot to completion
+    const soleKnots = session.knots.filter((k) => k.view === 'sole');
+    for (let i = 0; i < soleKnots.length - 1; i++) {
+      soleKnots[i].tension = 0;
+      soleKnots[i].released = true;
+    }
+    const lastSole = soleKnots[soleKnots.length - 1];
+    lastSole.tension = 1;
+    session.setPressure(lastSole.idealPressure);
+
+    const layout = computeFootLayouts(980, 668, 'sole', 'both').find((l) => l.side === lastSole.foot)!;
+    const pos = localToScreen(layout, lastSole.lx, lastSole.ly);
+    session.handlePointerDown(pos.x, pos.y, 0);
+    session.update(0.05);
+    session.update(0.05);
+    session.update(0.05);
+    session.handlePointerUp(0);
+
+    expect(lastSole.released).toBe(true);
+    expect(session.getStageStatus().progress).toBe(80);
+    expect(session.getStageStatus().needsViewFlip).toBe(true);
+
+    // After 1 second of updates, auto-flip smoothly turns feet to Top Instep View!
+    for (let i = 0; i < 24; i++) {
+      session.update(0.05);
+    }
+    expect(session.view).toBe('top');
+    expect(session.getStageStatus().needsViewFlip).toBe(false);
   });
 });

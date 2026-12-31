@@ -46,6 +46,8 @@ export interface StageStatus {
   instruction: string;
   progress: number; // 0..100
   readyToAdvance: boolean;
+  needsViewFlip?: boolean;
+  flipButtonLabel?: string;
 }
 
 export interface SessionCallbacks {
@@ -78,6 +80,7 @@ export class SpaSessionController {
   public dialogueText: string;
   private dialogueCooldown = 0;
   private expressionTimer = 0;
+  private autoFlipTimer = 0;
 
   // Stage-specific progress state
   public soakWarmth = 0; // 0..100
@@ -241,6 +244,7 @@ export class SpaSessionController {
   }
 
   public toggleView(): void {
+    this.autoFlipTimer = 0;
     this.view = this.view === 'sole' ? 'top' : 'sole';
     this.activeToeId = null;
     this.recomputeLayouts();
@@ -319,10 +323,40 @@ export class SpaSessionController {
     this.breathPhase = (this.breathPhase + safeDt * 1.45) % (Math.PI * 2);
 
     if (this.dialogueCooldown > 0) this.dialogueCooldown -= safeDt;
+    if (this.autoFlipTimer > 0) {
+      this.autoFlipTimer -= safeDt;
+      if (this.autoFlipTimer <= 0) {
+        this.autoFlipTimer = 0;
+        const stillNeedsFlip =
+          this.stage === 'knead_knots' &&
+          this.knots.filter((k) => !k.released && k.view === this.view).length === 0 &&
+          this.knots.filter((k) => !k.released && k.view !== this.view).length > 0;
+        if (stillNeedsFlip) {
+          this.view = this.view === 'sole' ? 'top' : 'sole';
+          this.activeToeId = null;
+          this.recomputeLayouts();
+          this.audio.playSingingBowl(1.08);
+          this.spawnFloatingText(
+            this.canvasW * 0.5,
+            this.canvasH * 0.24,
+            this.view === 'top' ? 'Top Instep View — Final Knot!' : 'Sole View — Remaining Knots!',
+            '#fff2be',
+          );
+          this.callbacks.onHudUpdate();
+        }
+      }
+    }
     if (this.expressionTimer > 0) {
       this.expressionTimer -= safeDt;
       if (this.expressionTimer <= 0) {
-        this.expression = this.bliss > 75 ? 'bliss' : this.bliss > 45 ? 'happy' : 'neutral';
+        this.expression =
+          this.bliss >= 90
+            ? 'sleepy'
+            : this.bliss >= 68
+              ? 'bliss'
+              : this.bliss >= 36
+                ? 'happy'
+                : 'neutral';
       }
     }
     if (this.tickleTwitch > 0) {
@@ -586,8 +620,12 @@ export class SpaSessionController {
       }
     }
 
-    // EFFLEURAGE OIL GLIDING (or Jade Roller)
-    if (this.tool === 'oil_glide' || this.tool === 'jade_roller') {
+    // EFFLEURAGE OIL GLIDING (or Jade Roller when not kneading a knot)
+    const rollerOnKnot =
+      this.tool === 'jade_roller' &&
+      (this.stage === 'knead_knots' || Boolean(this.findNearestKnot(foot, lx, ly)));
+
+    if (this.tool === 'oil_glide' || (this.tool === 'jade_roller' && !rollerOnKnot)) {
       const evalP = evaluatePressure(
         effectivePressure,
         Math.max(1.6, this.client.idealPressure - 0.5),
@@ -638,8 +676,8 @@ export class SpaSessionController {
       return;
     }
 
-    // DEEP KNEADING & KNOT RELEASE
-    if (this.tool === 'knead_thumbs') {
+    // DEEP KNEADING & KNOT RELEASE (Knead Thumbs or Jade Roller over knots)
+    if (this.tool === 'knead_thumbs' || rollerOnKnot) {
       const targetKnot = this.findNearestKnot(foot, lx, ly);
       const targetIdeal = targetKnot ? targetKnot.idealPressure : this.client.idealPressure;
       const evalP = evaluatePressure(
@@ -701,6 +739,22 @@ export class SpaSessionController {
           this.spawnBurst(this.pointer.x, this.pointer.y, '#ffe082', 8, 'sparkle');
           this.spawnFloatingText(this.pointer.x, this.pointer.y - 18, `${targetKnot.name} Released!`, '#fff0a8');
           this.say(this.pickRandom(this.client.dialogue.knotReleased), 'bliss');
+
+          // If this was the last knot on the current view and knots remain on the other view, auto-flip smoothly!
+          const leftOnCurrent = this.knots.filter((k) => !k.released && k.view === this.view).length;
+          const leftOnOther = this.knots.filter((k) => !k.released && k.view !== this.view).length;
+          if (this.stage === 'knead_knots' && leftOnCurrent === 0 && leftOnOther > 0) {
+            this.autoFlipTimer = 0.95;
+            this.spawnFloatingText(
+              this.canvasW * 0.5,
+              this.canvasH * 0.28,
+              this.view === 'sole'
+                ? 'Soles cleared! Turning to Top Instep...'
+                : 'Instep cleared! Turning to Soles...',
+              '#ffd8ec',
+            );
+          }
+
           this.callbacks.onHudUpdate();
         }
       } else if (metrics.smoothSpeed > 18) {
@@ -841,18 +895,21 @@ export class SpaSessionController {
     if (this.stage === 'knead_knots') {
       const released = this.knots.filter((k) => k.released).length;
       const total = this.knots.length;
+      const currentViewKnots = this.knots.filter((k) => !k.released && k.view === this.view).length;
       const otherViewKnots = this.knots.filter((k) => !k.released && k.view !== this.view).length;
-      const flipHint =
-        otherViewKnots > 0
-          ? ` (${otherViewKnots} knot${otherViewKnots > 1 ? 's' : ''} on ${this.view === 'sole' ? 'TOP/INSTEP' : 'SOLE'} view — press F to flip!)`
-          : '';
+      const needsFlip = currentViewKnots === 0 && otherViewKnots > 0;
+      const otherLabel = this.view === 'sole' ? 'Top Instep' : 'Soles';
       return {
         id: 'knead_knots',
         label: 'Stage 3 · Deep Knot Kneading',
         japaneseLabel: '揉みほぐし',
-        instruction: `Draw tight circles with LMB on glowing knots. Match pressure with Scroll Wheel (${released}/${total} melted)${flipHint}`,
+        instruction: needsFlip
+          ? `This side is completely relaxed! Flip to ${otherLabel} (${otherViewKnots} knot${otherViewKnots > 1 ? 's' : ''} remaining)`
+          : `Draw tight circles with LMB on glowing knots & tune pressure with Scroll Wheel (${released}/${total} melted)`,
         progress: Math.round((released / Math.max(1, total)) * 100),
         readyToAdvance: released >= total,
+        needsViewFlip: needsFlip,
+        flipButtonLabel: `🔄 Flip to ${otherLabel} (${otherViewKnots} left)`,
       };
     }
 
@@ -864,13 +921,21 @@ export class SpaSessionController {
       const pRatio = Math.min(1, ptsDone / targetPts);
       const tRatio = Math.min(1, toesDone / targetToes);
       const pct = Math.round((pRatio * 0.55 + tRatio * 0.45) * 100);
+      const currentPts = this.reflexPoints.filter((p) => !p.completed && p.view === this.view).length;
+      const otherPts = this.reflexPoints.filter((p) => !p.completed && p.view !== this.view).length;
+      const needsFlip = ptsDone < targetPts && currentPts === 0 && otherPts > 0;
+      const otherLabel = this.view === 'sole' ? 'Top Instep' : 'Soles';
       return {
         id: 'reflexology',
         label: 'Stage 4 · Ashitsubo & Toe Stretch',
         japaneseLabel: '足つぼ・指伸ばし',
-        instruction: `Hold Shiatsu thumb on glowing meridian points (${ptsDone}/${targetPts}) & drag toes outward with Toe Stretch (${toesDone}/${targetToes})`,
+        instruction: needsFlip
+          ? `Flip to ${otherLabel} to reach the remaining glowing meridian points (${ptsDone}/${targetPts})`
+          : `Hold Shiatsu thumb on glowing meridian points (${ptsDone}/${targetPts}) & drag toes outward with Toe Stretch (${toesDone}/${targetToes})`,
         progress: pct,
         readyToAdvance: ptsDone >= targetPts && toesDone >= targetToes,
+        needsViewFlip: needsFlip,
+        flipButtonLabel: `🔄 Flip to ${otherLabel}`,
       };
     }
 

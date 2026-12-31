@@ -48,13 +48,25 @@ export const AROMA_OILS: Record<AromaOilId, AromaOilDef> = {
   },
 };
 
+function makePortraits(id: string): ClientProfile['portraits'] {
+  return {
+    neutral: `./art/portraits/${id}-neutral.jpg`,
+    happy: `./art/portraits/${id}-happy.jpg`,
+    bliss: `./art/portraits/${id}-bliss.jpg`,
+    ticklish: `./art/portraits/${id}-ticklish.jpg`,
+    wince: `./art/portraits/${id}-wince.jpg`,
+    sleepy: `./art/portraits/${id}-sleepy.jpg`,
+  };
+}
+
 export const CLIENTS: ClientProfile[] = [
   {
     id: 'hana',
     name: 'Hana Mizuki',
     japaneseName: '水木 花',
     title: 'Ballet & Contemporary Dancer',
-    portrait: './art/client-hana.jpg',
+    portrait: './art/portraits/hana-neutral.jpg',
+    portraits: makePortraits('hana'),
     accentColor: '#e26d93',
     robeColor: '#f7c8d6',
     bio: 'Rehearsed en pointe for six hours preparing for Kyoto Spring Recital. Her high arches and toe pads carry graceful but stubborn knots.',
@@ -136,7 +148,8 @@ export const CLIENTS: ClientProfile[] = [
     name: 'Ren Takahashi',
     japaneseName: '高橋 蓮',
     title: 'University Track Sprinter',
-    portrait: './art/client-ren.jpg',
+    portrait: './art/portraits/ren-neutral.jpg',
+    portraits: makePortraits('ren'),
     accentColor: '#e59a28',
     robeColor: '#fce5a8',
     bio: 'Just ran 10km hill sprints in Kyoto’s eastern hills. Acts tough about sore muscles, loves hot Yuzu baths and serious deep Shiatsu pressure.',
@@ -217,7 +230,8 @@ export const CLIENTS: ClientProfile[] = [
     name: 'Aoi Shimizu',
     japaneseName: '清水 葵',
     title: 'Manga Artist & Café Barista',
-    portrait: './art/client-aoi.jpg',
+    portrait: './art/portraits/aoi-neutral.jpg',
+    portraits: makePortraits('aoi'),
     accentColor: '#8d75c9',
     robeColor: '#d9cef5',
     bio: 'Pulls double shifts brewing pour-over coffee on her feet all day, then inks manga pages until 2 AM. Extremely ticklish—needs gentle, steady warmth.',
@@ -299,7 +313,8 @@ export const CLIENTS: ClientProfile[] = [
     name: 'Yuki Kurosawa',
     japaneseName: '黒沢 雪',
     title: 'Shrine Maiden & Koto Musician',
-    portrait: './art/client-yuki.jpg',
+    portrait: './art/portraits/yuki-neutral.jpg',
+    portraits: makePortraits('yuki'),
     accentColor: '#4c8c64',
     robeColor: '#d9ebd9',
     bio: 'Spends serene hours kneeling in traditional seiza while performing classical koto recitals. Her insteps, ankles, and reflexology meridians crave balanced Hinoki craft.',

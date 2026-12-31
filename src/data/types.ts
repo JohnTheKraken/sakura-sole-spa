@@ -150,6 +150,7 @@ export interface ClientProfile {
   japaneseName: string;
   title: string;
   portrait: string;
+  portraits: Record<ClientExpression, string>;
   accentColor: string;
   robeColor: string;
   bio: string;

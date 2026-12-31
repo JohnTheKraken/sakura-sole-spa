@@ -341,7 +341,14 @@ class SakuraSoleSpaApp {
         <div class="salon-workspace">
           <aside class="guest-sidebar">
             <div class="portrait-frame" id="portrait-frame">
-              <img src="${c.portrait}" alt="${c.name}" />
+              ${(
+                ['neutral', 'happy', 'bliss', 'ticklish', 'wince', 'sleepy'] as ClientExpression[]
+              )
+                .map(
+                  (mood) =>
+                    `<img src="${c.portraits[mood]}" alt="${c.name} (${mood})" data-mood-img="${mood}" class="${mood === this.session!.expression ? 'active-mood' : ''}" />`,
+                )
+                .join('')}
               <div class="mood-badge" id="mood-badge">🍵 Settling In</div>
             </div>
 
@@ -400,6 +407,7 @@ class SakuraSoleSpaApp {
               </div>
               <div class="stage-banner-right">
                 <div class="stage-pct" id="stage-pct">0%</div>
+                <button class="btn-banner-flip" id="banner-flip-btn" style="display:none">🔄 Flip View</button>
                 <button class="btn-advance" id="advance-stage-btn" style="display:none">Next Step →</button>
               </div>
             </div>
@@ -430,6 +438,7 @@ class SakuraSoleSpaApp {
     this.root.querySelector('#pressure-down')?.addEventListener('click', () => this.session?.adjustPressure(-0.3));
     this.root.querySelector('#pressure-up')?.addEventListener('click', () => this.session?.adjustPressure(0.3));
     this.root.querySelector('#flip-view-btn')?.addEventListener('click', () => this.session?.toggleView());
+    this.root.querySelector('#banner-flip-btn')?.addEventListener('click', () => this.session?.toggleView());
     this.root.querySelector('#sense-btn')?.addEventListener('click', () => this.session?.toggleTherapistSense());
     this.root.querySelector('#focus-foot-btn')?.addEventListener('click', () => {
       if (!this.session) return;
@@ -550,10 +559,13 @@ class SakuraSoleSpaApp {
       }
     }
 
-    // Mood & portrait glow
+    // Mood, portrait crossfade & halo
     const frame = this.root.querySelector('#portrait-frame');
     if (frame) {
       frame.className = `portrait-frame mood-${s.expression}`;
+      frame.querySelectorAll<HTMLImageElement>('img[data-mood-img]').forEach((img) => {
+        img.classList.toggle('active-mood', img.dataset.moodImg === s.expression);
+      });
     }
     const badge = this.root.querySelector('#mood-badge');
     if (badge) badge.textContent = MOOD_LABELS[s.expression];
@@ -591,6 +603,7 @@ class SakuraSoleSpaApp {
     const stJp = this.root.querySelector('#stage-jp');
     const stInstr = this.root.querySelector('#stage-instr');
     const stPct = this.root.querySelector('#stage-pct');
+    const flipBannerBtn = this.root.querySelector<HTMLButtonElement>('#banner-flip-btn');
     const advBtn = this.root.querySelector<HTMLButtonElement>('#advance-stage-btn');
 
     if (s.mode === 'free') {
@@ -601,12 +614,18 @@ class SakuraSoleSpaApp {
           'Pick any oil, tool, view, or pressure below and massage freely at your own pace!';
       }
       if (stPct) stPct.textContent = `${blissPct}%`;
+      if (flipBannerBtn) flipBannerBtn.style.display = 'none';
       if (advBtn) advBtn.style.display = 'none';
     } else {
       if (stTitle) stTitle.textContent = status.label;
       if (stJp) stJp.textContent = status.japaneseLabel;
       if (stInstr) stInstr.textContent = status.instruction;
       if (stPct) stPct.textContent = `${status.progress}%`;
+      if (flipBannerBtn) {
+        const showFlip = Boolean(status.needsViewFlip && !status.readyToAdvance);
+        flipBannerBtn.style.display = showFlip ? 'inline-flex' : 'none';
+        if (status.flipButtonLabel) flipBannerBtn.textContent = status.flipButtonLabel;
+      }
       if (advBtn) {
         const showAdvance = status.readyToAdvance;
         advBtn.style.display = showAdvance ? 'inline-flex' : 'none';
