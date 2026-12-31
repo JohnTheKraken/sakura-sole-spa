@@ -1,35 +1,37 @@
 import type { AcupressurePoint, FootSide, ToeJoint, Vec2, ZoneId } from './types';
 
 /**
- * Foot coordinate system (local normalized space):
- *   x in [-0.55, +0.55] where negative is MEDIAL (inner/big-toe side)
- *                        and positive is LATERAL (outer/pinky-toe side)
- *   y in [-1.0, +1.0]   where -1.0 is top of big toe, +1.0 is bottom of heel.
+ * Calibrated local coordinate system locked to the AI-generated anime foot sprites:
+ *   u in [0, 1] across the trimmed foot sprite (0 = medial/big-toe edge, 1 = lateral/pinky edge)
+ *   v in [0, 1] down the trimmed foot sprite   (0 = top of big toe, 1 = bottom ankle edge)
  *
- * When projecting to canvas:
- *   For a RIGHT foot in SOLE view (looking at the bottoms of both feet while seated at the client's feet):
- *     - Client's RIGHT foot appears on the viewer's LEFT side; its big toe is on the INSIDE (toward center, +canvasX).
- *     - Client's LEFT foot appears on the viewer's RIGHT side; its big toe is on the INSIDE (toward center, -canvasX).
- *   For TOP (dorsal) view (looking down at the tops of her feet):
- *     - Client's LEFT foot is on the viewer's LEFT side; big toe is on the INSIDE (+canvasX).
- *     - Client's RIGHT foot is on the viewer's RIGHT side; big toe is on the INSIDE (-canvasX).
+ * Local coordinates:
+ *   lx = u - 0.5         in [-0.5, +0.5]
+ *   ly = (v - 0.5) * 2.0 in [-1.0, +1.0]
  *
- * Using this anatomical mirror convention makes left/right feet feel completely natural and true-to-life!
+ * On screen:
+ *   - Viewer-left foot uses scaleX = -spriteW (medial/big toe points right toward center).
+ *   - Viewer-right foot uses scaleX = +spriteW (medial/big toe points left toward center).
+ *   - Both use scaleY = spriteH / 2, anchored cleanly so the ankles meet the lower cushion edge.
  */
 
 export interface FootScreenLayout {
   side: FootSide;
+  viewerSlot: 'left' | 'right';
   centerX: number;
   centerY: number;
-  scaleX: number; // signed: flips medial/lateral cleanly
+  /** Signed width of the sprite: negative for viewer-left, positive for viewer-right */
+  scaleX: number;
+  /** Half-height of the sprite */
   scaleY: number;
-  rotation: number; // subtle natural outward splay (radians)
+  spriteWidth: number;
+  spriteHeight: number;
+  rotation: number;
 }
 
 export interface ToeGeometry {
   index: number;
   name: string;
-  /** Local normalized center of toe pad */
   lx: number;
   ly: number;
   rx: number;
@@ -40,90 +42,86 @@ export interface ToeGeometry {
 }
 
 /**
- * Five anatomically proportioned anime-styled toes in local space
- * (medial big toe at negative x, pinky toe at positive x).
+ * Five toe coordinates measured directly from the calibrated AI anime foot sprites
+ * (lx = u - 0.5, ly = (v - 0.5) * 2).
  */
 export const TOE_GEOMETRIES: ToeGeometry[] = [
   {
     index: 0,
     name: 'Big Toe',
-    lx: -0.235,
-    ly: -0.84,
-    rx: 0.135,
-    ry: 0.165,
-    angle: -0.06,
-    pullDirX: -0.18,
-    pullDirY: -0.98,
+    lx: -0.23,
+    ly: -0.80,
+    rx: 0.13,
+    ry: 0.14,
+    angle: -0.05,
+    pullDirX: -0.14,
+    pullDirY: -0.99,
   },
   {
     index: 1,
     name: 'Second Toe',
-    lx: -0.035,
-    ly: -0.885,
-    rx: 0.088,
-    ry: 0.145,
-    angle: -0.02,
-    pullDirX: -0.04,
+    lx: -0.02,
+    ly: -0.78,
+    rx: 0.085,
+    ry: 0.13,
+    angle: 0.0,
+    pullDirX: -0.02,
     pullDirY: -1.0,
   },
   {
     index: 2,
     name: 'Middle Toe',
-    lx: 0.125,
-    ly: -0.845,
+    lx: 0.13,
+    ly: -0.71,
     rx: 0.08,
-    ry: 0.132,
-    angle: 0.04,
+    ry: 0.12,
+    angle: 0.05,
     pullDirX: 0.08,
     pullDirY: -0.99,
   },
   {
     index: 3,
     name: 'Fourth Toe',
-    lx: 0.268,
-    ly: -0.77,
-    rx: 0.074,
-    ry: 0.118,
-    angle: 0.11,
+    lx: 0.25,
+    ly: -0.61,
+    rx: 0.075,
+    ry: 0.11,
+    angle: 0.12,
     pullDirX: 0.2,
     pullDirY: -0.98,
   },
   {
     index: 4,
     name: 'Pinky Toe',
-    lx: 0.39,
-    ly: -0.665,
-    rx: 0.068,
-    ry: 0.102,
+    lx: 0.35,
+    ly: -0.50,
+    rx: 0.07,
+    ry: 0.10,
     angle: 0.2,
-    pullDirX: 0.35,
-    pullDirY: -0.93,
+    pullDirX: 0.32,
+    pullDirY: -0.94,
   },
 ];
 
 /**
- * Smooth closed contour polygon (sampled in local foot coordinates)
- * representing the main body of the foot (ball, medial arch, lateral border, rounded heel).
- * Used both for hit-testing and for crisp Bezier canvas rendering.
+ * Calibrated silhouette polygon matching the real AI anime foot sprites for fast hit-testing.
  */
 export const FOOT_BODY_CONTOUR: Vec2[] = [
-  { x: -0.34, y: -0.66 }, // medial ball below big toe
-  { x: -0.14, y: -0.73 }, // under 2nd toe
-  { x: 0.11, y: -0.71 },  // under 3rd toe
-  { x: 0.33, y: -0.61 },  // under 4th/5th toe
-  { x: 0.45, y: -0.45 },  // lateral ball
-  { x: 0.44, y: -0.22 },  // lateral midfoot upper
-  { x: 0.37, y: 0.06 },   // lateral midfoot
-  { x: 0.33, y: 0.36 },   // lateral heel upper
-  { x: 0.31, y: 0.68 },   // lateral heel lower
-  { x: 0.21, y: 0.90 },   // heel bottom-right
-  { x: 0.02, y: 0.97 },   // heel base center
-  { x: -0.17, y: 0.91 },  // heel bottom-left
-  { x: -0.27, y: 0.71 },  // medial heel
-  { x: -0.26, y: 0.42 },  // medial heel-arch transition
-  { x: -0.20, y: 0.12 },  // graceful inward medial arch curve
-  { x: -0.24, y: -0.18 }, // upper arch
-  { x: -0.37, y: -0.44 }, // medial ball bulge
+  { x: -0.36, y: -0.64 }, // medial ball below big toe
+  { x: -0.12, y: -0.68 }, // under 2nd toe
+  { x: 0.14, y: -0.62 },  // under 3rd toe
+  { x: 0.32, y: -0.48 },  // under 4th/5th toe
+  { x: 0.42, y: -0.34 },  // lateral ball
+  { x: 0.38, y: -0.06 },  // lateral midfoot
+  { x: 0.30, y: 0.24 },   // lateral lower arch
+  { x: 0.26, y: 0.56 },   // lateral heel / ankle
+  { x: 0.36, y: 0.98 },   // lateral ankle bottom
+  { x: -0.16, y: 0.98 },  // medial ankle bottom
+  { x: -0.26, y: 0.62 },  // medial heel
+  { x: -0.28, y: 0.34 },  // medial arch lower
+  { x: -0.26, y: 0.04 },  // medial arch center
+  { x: -0.34, y: -0.26 }, // medial ball lower
+  { x: -0.40, y: -0.46 }, // medial ball bulge
 ];
 
 /** Transform local foot coordinates (lx, ly) into canvas screen coordinates */
@@ -152,7 +150,6 @@ export function screenToLocal(layout: FootScreenLayout, x: number, y: number): V
   };
 }
 
-/** Point-in-polygon test in local foot coordinates */
 function pointInPolygon(px: number, py: number, poly: Vec2[]): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -167,20 +164,18 @@ function pointInPolygon(px: number, py: number, poly: Vec2[]): boolean {
   return inside;
 }
 
-/** Checks if local coordinates (lx, ly) lie on the foot body, ankle, or any toe */
+/** Checks if local coordinates (lx, ly) lie on the AI foot silhouette or any toe */
 export function isPointOnFoot(lx: number, ly: number, includeAnkle = true): boolean {
   if (pointInPolygon(lx, ly, FOOT_BODY_CONTOUR)) {
+    if (!includeAnkle && ly > 0.72) return false;
     return true;
   }
   for (const toe of TOE_GEOMETRIES) {
-    const dx = (lx - toe.lx) / (toe.rx * 1.12);
-    const dy = (ly - toe.ly) / (toe.ry * 1.12);
+    const dx = (lx - toe.lx) / (toe.rx * 1.18);
+    const dy = (ly - toe.ly) / (toe.ry * 1.18);
     if (dx * dx + dy * dy <= 1.0) {
       return true;
     }
-  }
-  if (includeAnkle && ly > 0.72 && ly < 1.38 && lx > -0.32 && lx < 0.34) {
-    return true;
   }
   return false;
 }
@@ -188,11 +183,11 @@ export function isPointOnFoot(lx: number, ly: number, includeAnkle = true): bool
 /** Classify a local foot point into its anatomical massage zone */
 export function classifyZone(lx: number, ly: number, isTopView: boolean): ZoneId | null {
   if (!isPointOnFoot(lx, ly, true)) return null;
-  if (ly < -0.64) return 'toes';
-  if (isTopView && ly > -0.3 && ly < 0.78) return 'instep';
-  if (ly >= 0.44) return 'heel';
-  if (ly <= -0.22) return 'ball';
-  if (lx < 0.08) return 'arch';
+  if (ly < -0.50) return 'toes';
+  if (isTopView && ly > -0.25 && ly < 0.58) return 'instep';
+  if (ly >= 0.30) return 'heel';
+  if (ly <= -0.18) return 'ball';
+  if (lx < 0.04) return 'arch';
   return 'outer_edge';
 }
 
@@ -220,7 +215,7 @@ export function createToeJoints(): ToeJoint[] {
   return joints;
 }
 
-/** Traditional Japanese Ashitsubo reflexology points for a treatment */
+/** Traditional Japanese Ashitsubo reflexology points calibrated to the AI anime foot art */
 export function createReflexologyPoints(): AcupressurePoint[] {
   return [
     {
@@ -230,8 +225,8 @@ export function createReflexologyPoints(): AcupressurePoint[] {
       benefit: 'Restores deep energy & calms fatigue',
       foot: 'left',
       view: 'sole',
-      lx: 0.02,
-      ly: -0.26,
+      lx: -0.02,
+      ly: -0.28,
       pulsesCompleted: 0,
       pulsesRequired: 2,
       holdProgress: 0,
@@ -244,8 +239,8 @@ export function createReflexologyPoints(): AcupressurePoint[] {
       benefit: 'Balances circulation & warms soles',
       foot: 'right',
       view: 'sole',
-      lx: 0.02,
-      ly: -0.26,
+      lx: -0.02,
+      ly: -0.28,
       pulsesCompleted: 0,
       pulsesRequired: 2,
       holdProgress: 0,
@@ -258,8 +253,8 @@ export function createReflexologyPoints(): AcupressurePoint[] {
       benefit: 'Melts tension & invites serene rest',
       foot: 'left',
       view: 'sole',
-      lx: 0.02,
-      ly: 0.68,
+      lx: -0.08,
+      ly: 0.46,
       pulsesCompleted: 0,
       pulsesRequired: 2,
       holdProgress: 0,
@@ -273,7 +268,7 @@ export function createReflexologyPoints(): AcupressurePoint[] {
       foot: 'right',
       view: 'sole',
       lx: -0.14,
-      ly: 0.14,
+      ly: 0.06,
       pulsesCompleted: 0,
       pulsesRequired: 2,
       holdProgress: 0,
@@ -286,8 +281,8 @@ export function createReflexologyPoints(): AcupressurePoint[] {
       benefit: 'Releases upper-foot & ankle stress',
       foot: 'left',
       view: 'top',
-      lx: -0.09,
-      ly: -0.34,
+      lx: -0.14,
+      ly: -0.28,
       pulsesCompleted: 0,
       pulsesRequired: 2,
       holdProgress: 0,
@@ -300,8 +295,8 @@ export function createReflexologyPoints(): AcupressurePoint[] {
       benefit: 'Soothes tired tendons & relieves strain',
       foot: 'right',
       view: 'top',
-      lx: -0.09,
-      ly: -0.34,
+      lx: -0.14,
+      ly: -0.28,
       pulsesCompleted: 0,
       pulsesRequired: 2,
       holdProgress: 0,
@@ -310,16 +305,18 @@ export function createReflexologyPoints(): AcupressurePoint[] {
   ];
 }
 
-/** Compute balanced screen positions for both feet inside the canvas */
+/**
+ * Compute balanced screen placement for the AI anime foot sprites so the ankles
+ * anchor seamlessly to the bottom edge of the canvas and both feet rest squarely on the spa towel.
+ */
 export function computeFootLayouts(
   width: number,
   height: number,
   view: 'sole' | 'top',
   focusMode: 'both' | 'left' | 'right',
 ): FootScreenLayout[] {
-  const unitH = Math.min(height * 0.305, width * 0.215);
-  const unitW = unitH * 0.72;
-  const cy = height * 0.485;
+  // Exact trimmed sprite aspect ratios (width / height)
+  const spriteAspect = view === 'sole' ? 309 / 780 : 342 / 778;
 
   // In sole view, viewer looks at bottoms of feet -> client's RIGHT is on viewer's LEFT
   // In top view, viewer looks down at tops -> client's LEFT is on viewer's LEFT
@@ -327,40 +324,53 @@ export function computeFootLayouts(
   const rightScreenSide: FootSide = view === 'sole' ? 'left' : 'right';
 
   if (focusMode !== 'both') {
-    const zoomedH = Math.min(height * 0.37, width * 0.27);
-    const zoomedW = zoomedH * 0.74;
+    const spriteH = Math.min(height * 0.86, width * 0.92 / spriteAspect);
+    const spriteW = spriteH * spriteAspect;
     const isOnViewerLeft = focusMode === leftScreenSide;
     return [
       {
         side: focusMode,
+        viewerSlot: isOnViewerLeft ? 'left' : 'right',
         centerX: width * 0.5,
-        centerY: cy,
-        scaleX: isOnViewerLeft ? -zoomedW : zoomedW,
-        scaleY: zoomedH,
-        rotation: isOnViewerLeft ? -0.04 : 0.04,
+        centerY: height - spriteH * 0.5 + 4,
+        scaleX: isOnViewerLeft ? -spriteW : spriteW,
+        scaleY: spriteH * 0.5,
+        spriteWidth: spriteW,
+        spriteHeight: spriteH,
+        rotation: 0,
       },
     ];
   }
 
-  const gap = Math.min(width * 0.145, unitW * 1.12);
+  // Fit comfortably below the top stage banner (~76px) down to the bottom edge
+  const maxH = Math.max(260, height - 86);
+  const spriteH = Math.min(maxH, (width * 0.34) / spriteAspect);
+  const spriteW = spriteH * spriteAspect;
+  const centerY = height - spriteH * 0.5 + 4;
+  const halfGap = Math.max(14, spriteW * 0.14);
+
   return [
     {
       side: leftScreenSide,
-      centerX: width * 0.5 - gap,
-      centerY: cy,
-      // Big toe is medial (negative lx) -> on viewer's left foot, big toe points RIGHT (+x) so scaleX is negative!
-      scaleX: -unitW,
-      scaleY: unitH,
-      rotation: -0.06,
+      viewerSlot: 'left',
+      centerX: width * 0.5 - halfGap - spriteW * 0.5,
+      centerY,
+      scaleX: -spriteW,
+      scaleY: spriteH * 0.5,
+      spriteWidth: spriteW,
+      spriteHeight: spriteH,
+      rotation: 0,
     },
     {
       side: rightScreenSide,
-      centerX: width * 0.5 + gap,
-      centerY: cy,
-      // Big toe is medial (negative lx) -> on viewer's right foot, big toe points LEFT (-x) so scaleX is positive!
-      scaleX: unitW,
-      scaleY: unitH,
-      rotation: 0.06,
+      viewerSlot: 'right',
+      centerX: width * 0.5 + halfGap + spriteW * 0.5,
+      centerY,
+      scaleX: spriteW,
+      scaleY: spriteH * 0.5,
+      spriteWidth: spriteW,
+      spriteHeight: spriteH,
+      rotation: 0,
     },
   ];
 }

@@ -75,11 +75,11 @@ export const CLIENTS: ClientProfile[] = [
       nailPolish: '#f4a3bd',
     },
     knotTemplates: [
-      { name: 'Pointe Arch Tightness', foot: 'left', view: 'sole', lx: -0.14, ly: 0.08, idealPressure: 2.8 },
-      { name: 'Relevé Ball Strain', foot: 'left', view: 'sole', lx: 0.08, ly: -0.42, idealPressure: 2.6 },
-      { name: 'Right Arch Tendon Knot', foot: 'right', view: 'sole', lx: -0.15, ly: 0.14, idealPressure: 2.9 },
-      { name: 'Ballet Heel Cushion Ache', foot: 'right', view: 'sole', lx: 0.05, ly: 0.64, idealPressure: 3.1 },
-      { name: 'Ribbon Instep Tension', foot: 'left', view: 'top', lx: -0.02, ly: 0.12, idealPressure: 2.4 },
+      { name: 'Pointe Arch Tightness', foot: 'left', view: 'sole', lx: -0.14, ly: 0.04, idealPressure: 2.8 },
+      { name: 'Relevé Ball Strain', foot: 'left', view: 'sole', lx: 0.04, ly: -0.36, idealPressure: 2.6 },
+      { name: 'Right Arch Tendon Knot', foot: 'right', view: 'sole', lx: -0.14, ly: 0.08, idealPressure: 2.9 },
+      { name: 'Ballet Heel Cushion Ache', foot: 'right', view: 'sole', lx: -0.06, ly: 0.44, idealPressure: 3.1 },
+      { name: 'Ribbon Instep Tension', foot: 'left', view: 'top', lx: -0.02, ly: 0.02, idealPressure: 2.4 },
     ],
     dialogue: {
       greeting: [
@@ -157,11 +157,11 @@ export const CLIENTS: ClientProfile[] = [
       nailPolish: '#f8c35c',
     },
     knotTemplates: [
-      { name: 'Sprinter Heel Spur', foot: 'left', view: 'sole', lx: 0.04, ly: 0.68, idealPressure: 3.7 },
-      { name: 'Push-Off Metatarsal Knot', foot: 'left', view: 'sole', lx: -0.06, ly: -0.44, idealPressure: 3.5 },
-      { name: 'Right Heel Impact Core', foot: 'right', view: 'sole', lx: 0.06, ly: 0.66, idealPressure: 3.8 },
-      { name: 'Lateral Stride Band', foot: 'right', view: 'sole', lx: 0.24, ly: 0.05, idealPressure: 3.5 },
-      { name: 'Upper Ankle Sprint Pull', foot: 'right', view: 'top', lx: 0.04, ly: 0.56, idealPressure: 3.3 },
+      { name: 'Sprinter Heel Spur', foot: 'left', view: 'sole', lx: -0.07, ly: 0.46, idealPressure: 3.7 },
+      { name: 'Push-Off Metatarsal Knot', foot: 'left', view: 'sole', lx: -0.06, ly: -0.36, idealPressure: 3.5 },
+      { name: 'Right Heel Impact Core', foot: 'right', view: 'sole', lx: -0.05, ly: 0.44, idealPressure: 3.8 },
+      { name: 'Lateral Stride Band', foot: 'right', view: 'sole', lx: 0.22, ly: -0.02, idealPressure: 3.5 },
+      { name: 'Upper Ankle Sprint Pull', foot: 'right', view: 'top', lx: 0.04, ly: 0.36, idealPressure: 3.3 },
     ],
     dialogue: {
       greeting: [
@@ -238,11 +238,11 @@ export const CLIENTS: ClientProfile[] = [
       nailPolish: '#c9b4f0',
     },
     knotTemplates: [
-      { name: 'Barista Standing Pad', foot: 'left', view: 'sole', lx: 0.02, ly: -0.4, idealPressure: 1.9 },
-      { name: 'Sleepy Arch Tension', foot: 'left', view: 'sole', lx: -0.14, ly: 0.16, idealPressure: 1.8 },
-      { name: 'Right Forefoot Ache', foot: 'right', view: 'sole', lx: 0.04, ly: -0.38, idealPressure: 2.0 },
-      { name: 'Late-Night Heel Fatigue', foot: 'right', view: 'sole', lx: 0.0, ly: 0.66, idealPressure: 2.1 },
-      { name: 'Stiff Ankle Bridge', foot: 'left', view: 'top', lx: 0.0, ly: 0.48, idealPressure: 1.8 },
+      { name: 'Barista Standing Pad', foot: 'left', view: 'sole', lx: 0.02, ly: -0.34, idealPressure: 1.9 },
+      { name: 'Sleepy Arch Tension', foot: 'left', view: 'sole', lx: -0.14, ly: 0.10, idealPressure: 1.8 },
+      { name: 'Right Forefoot Ache', foot: 'right', view: 'sole', lx: 0.04, ly: -0.32, idealPressure: 2.0 },
+      { name: 'Late-Night Heel Fatigue', foot: 'right', view: 'sole', lx: -0.08, ly: 0.44, idealPressure: 2.1 },
+      { name: 'Stiff Ankle Bridge', foot: 'left', view: 'top', lx: 0.0, ly: 0.34, idealPressure: 1.8 },
     ],
     dialogue: {
       greeting: [
@@ -320,11 +320,11 @@ export const CLIENTS: ClientProfile[] = [
       nailPolish: '#d97b84',
     },
     knotTemplates: [
-      { name: 'Seiza Instep Compression', foot: 'left', view: 'top', lx: -0.04, ly: 0.05, idealPressure: 2.5 },
-      { name: 'Right Seiza Ankle Crest', foot: 'right', view: 'top', lx: 0.04, ly: 0.38, idealPressure: 2.6 },
-      { name: 'Koto Pedestal Arch Knot', foot: 'left', view: 'sole', lx: -0.14, ly: 0.14, idealPressure: 2.7 },
-      { name: 'Meridian Heel Anchor', foot: 'right', view: 'sole', lx: 0.03, ly: 0.65, idealPressure: 2.8 },
-      { name: 'Outer Sole Balance Ridge', foot: 'right', view: 'sole', lx: 0.24, ly: -0.05, idealPressure: 2.6 },
+      { name: 'Seiza Instep Compression', foot: 'left', view: 'top', lx: -0.04, ly: 0.0, idealPressure: 2.5 },
+      { name: 'Right Seiza Ankle Crest', foot: 'right', view: 'top', lx: 0.04, ly: 0.30, idealPressure: 2.6 },
+      { name: 'Koto Pedestal Arch Knot', foot: 'left', view: 'sole', lx: -0.14, ly: 0.08, idealPressure: 2.7 },
+      { name: 'Meridian Heel Anchor', foot: 'right', view: 'sole', lx: -0.07, ly: 0.45, idealPressure: 2.8 },
+      { name: 'Outer Sole Balance Ridge', foot: 'right', view: 'sole', lx: 0.22, ly: -0.06, idealPressure: 2.6 },
     ],
     dialogue: {
       greeting: [
