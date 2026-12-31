@@ -3,3 +3,4 @@ dist
 release
 *.local
 .DS_Store
+blender_scripts/_tex_cache/

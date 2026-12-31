@@ -111,36 +111,67 @@ export class FootCanvasRenderer {
     return entry;
   }
 
-  public render(ctx: CanvasRenderingContext2D, width: number, height: number, state: RenderState): void {
+  /** Layer 1 (Bottom 2D Canvas): Kyoto spa backdrop + Stage 1 underwater herbal tint */
+  public renderBackdrop(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    state: RenderState,
+  ): void {
     ctx.save();
     ctx.clearRect(0, 0, width, height);
-
-    // 1. Kyoto spa backdrop (Hinoki footbath tub in soak stage, sunlit linen ottoman otherwise)
     this.drawBackground(ctx, width, height, state);
-
-    // 2. Underwater herbal tint during Stage 1 soak
     if (state.stage === 'soak') {
       this.drawWaterUnderLayer(ctx, width, height, state);
     }
+    ctx.restore();
+  }
 
-    // 3. Render each studio-grade AI anime foot sprite + alpha-clipped tactile shaders + interactive landmarks
+  /** Layer 3 (Top 2D Interactive Canvas): landmarks, knots, reflexology rings, water surface, particles & therapist cursor */
+  public renderOverlay(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    state: RenderState,
+    rendered3D: boolean,
+  ): void {
+    ctx.save();
+    ctx.clearRect(0, 0, width, height);
+
     for (const layout of state.layouts) {
-      this.drawFoot(ctx, layout, state);
+      this.drawFoot(ctx, layout, state, rendered3D);
     }
 
-    // 4. Translucent animated water shimmer & floating petals/yuzu over ankles during soak
     if (state.stage === 'soak') {
       this.drawWaterOverLayer(ctx, width, height, state);
     }
 
-    // 5. Floating particles (petals, sparkles, steam, water ripples, floating text)
     this.drawParticles(ctx, state.particles);
 
-    // 6. Animated therapist hands / spa tool cursor
     if (state.pointerInCanvas) {
       this.drawTherapistTool(ctx, state);
     }
 
+    ctx.restore();
+  }
+
+  public render(ctx: CanvasRenderingContext2D, width: number, height: number, state: RenderState): void {
+    ctx.save();
+    ctx.clearRect(0, 0, width, height);
+    this.drawBackground(ctx, width, height, state);
+    if (state.stage === 'soak') {
+      this.drawWaterUnderLayer(ctx, width, height, state);
+    }
+    for (const layout of state.layouts) {
+      this.drawFoot(ctx, layout, state, false);
+    }
+    if (state.stage === 'soak') {
+      this.drawWaterOverLayer(ctx, width, height, state);
+    }
+    this.drawParticles(ctx, state.particles);
+    if (state.pointerInCanvas) {
+      this.drawTherapistTool(ctx, state);
+    }
     ctx.restore();
   }
 
@@ -298,8 +329,8 @@ export class FootCanvasRenderer {
     ctx: CanvasRenderingContext2D,
     layout: FootScreenLayout,
     state: RenderState,
+    rendered3D = false,
   ): void {
-    const sprite = this.getFootSprite(state.client.id, state.view, layout.viewerSlot);
     const footToes = state.toes.filter((t) => t.foot === layout.side);
 
     // Subtle organic breathing & playful tickle wiggle anchored from the ankle
@@ -323,19 +354,6 @@ export class FootCanvasRenderer {
     const sx = layout.scaleX;
     const sy = layout.scaleY;
     const sh = layout.spriteHeight;
-    const baseViewAspect = state.view === 'sole' ? 309 / 780 : 326 / 778;
-    const naturalAspect =
-      sprite.loaded && sprite.img.naturalHeight > 0
-        ? sprite.img.naturalWidth / sprite.img.naturalHeight
-        : baseViewAspect;
-    // Combine each sprite's true natural aspect ratio (capturing wider/narrower AI anatomy & bows)
-    // with the client's structural widthScale so all 4 bone structures are visually unmistakable!
-    const structureWidthBias = state.client.structure.widthScale / state.client.structure.heightScale;
-    const sw = sh * naturalAspect * Math.min(1.18, Math.max(0.84, structureWidthBias));
-    const extraW = sw - layout.spriteWidth;
-    const drawOffsetX =
-      layout.viewerSlot === 'right' ? -layout.spriteWidth * 0.5 : -sw + layout.spriteWidth * 0.5;
-    const stampShiftX = layout.viewerSlot === 'right' ? -extraW * 0.5 : extraW * 0.5;
 
     ctx.save();
     // Anchor rotation near the bottom ankle so any tickle sway feels anatomically pivoted!
@@ -345,75 +363,12 @@ export class FootCanvasRenderer {
     ctx.rotate(layout.rotation + tickleRot);
     ctx.translate(0, -sh * 0.45);
 
-    if (sprite.loaded && sprite.img.naturalWidth > 0 && this.layerCtx) {
-      // Ensure offscreen alpha-mask canvas matches sprite draw dimensions at crisp HiDPI
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const lw = Math.max(2, Math.ceil(sw * dpr));
-      const lh = Math.max(2, Math.ceil(sh * dpr));
-      if (this.layerCanvas.width !== lw || this.layerCanvas.height !== lh) {
-        this.layerCanvas.width = lw;
-        this.layerCanvas.height = lh;
-      }
-
-      const lctx = this.layerCtx;
-      lctx.save();
-      lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      lctx.clearRect(0, 0, sw, sh);
-
-      // 1. Draw the client's bespoke studio-grade AI anime foot PNG into offscreen layer
-      lctx.globalCompositeOperation = 'source-over';
-      lctx.drawImage(sprite.img, 0, 0, sw, sh);
-
-      // 2. Switch to source-atop so ALL tactile skin effects clip pixel-perfectly to the AI foot silhouette!
-      lctx.globalCompositeOperation = 'source-atop';
-
-      const footCenterInLayerX = sw * 0.5 + stampShiftX;
-
-      // 2a. Dynamic surface stamps (Aromatic Oil sheen, Warmth blush, Heated Basalt Stone glow)
-      for (const stamp of state.stamps) {
-        if (stamp.foot !== layout.side || stamp.view !== state.view) continue;
-        const px = footCenterInLayerX + stamp.lx * sx;
-        const py = sh * 0.5 + stamp.ly * sy;
-        const rad = stamp.radius * layout.spriteWidth;
-        const sg = lctx.createRadialGradient(px, py, rad * 0.08, px, py, rad);
-        if (stamp.kind === 'oil') {
-          sg.addColorStop(0, `rgba(255, 253, 248, ${stamp.alpha * 0.62})`);
-          sg.addColorStop(0.5, this.hexToRgba(stamp.color, stamp.alpha * 0.34));
-          sg.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        } else if (stamp.kind === 'stone') {
-          sg.addColorStop(0, `rgba(255, 194, 118, ${stamp.alpha * 0.54})`);
-          sg.addColorStop(0.58, `rgba(244, 126, 114, ${stamp.alpha * 0.28})`);
-          sg.addColorStop(1, 'rgba(255, 180, 120, 0)');
-        } else {
-          sg.addColorStop(0, `rgba(248, 124, 144, ${stamp.alpha * 0.42})`);
-          sg.addColorStop(1, 'rgba(248, 124, 144, 0)');
-        }
-        lctx.fillStyle = sg;
-        lctx.beginPath();
-        lctx.arc(px, py, rad, 0, Math.PI * 2);
-        lctx.fill();
-      }
-
-      // 2b. Real-time soft-tissue press indentation dimple directly under the therapist's pressed thumb/tool!
-      if (state.pointerDown && state.pointerInCanvas) {
-        const dx = state.pointer.x - layout.centerX;
-        const dy = state.pointer.y - (layout.centerY + breathBob);
-        const px = footCenterInLayerX + dx;
-        const py = sh * 0.5 + dy;
-        const dimpleR = 18 + state.pressure * 7.5;
-        const dimple = lctx.createRadialGradient(px - 3, py - 3, 2, px, py, dimpleR);
-        dimple.addColorStop(0, `rgba(148, 76, 62, ${0.18 + state.pressure * 0.065})`);
-        dimple.addColorStop(0.62, `rgba(242, 128, 144, ${0.14 + state.pressure * 0.035})`);
-        dimple.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        lctx.fillStyle = dimple;
-        lctx.beginPath();
-        lctx.arc(px, py, dimpleR, 0, Math.PI * 2);
-        lctx.fill();
-      }
-
-      // 2c. Glistening bath water droplets when waiting to be towel-dried
+    if (rendered3D) {
+      // Three.js 3D Blender mesh is rendered cleanly on the WebGL layer beneath!
+      // Render glistening bath water droplets when waiting to be towel-dried
       if (state.wetness > 0.06 && state.stage !== 'soak') {
-        lctx.fillStyle = `rgba(232, 248, 255, ${state.wetness * 0.78})`;
+        ctx.save();
+        ctx.fillStyle = `rgba(232, 248, 255, ${state.wetness * 0.78})`;
         const drops: Vec2[] = [
           { x: -0.1, y: -0.35 },
           { x: 0.16, y: -0.18 },
@@ -423,48 +378,156 @@ export class FootCanvasRenderer {
           { x: 0.06, y: 0.62 },
         ];
         for (const d of drops) {
+          ctx.beginPath();
+          ctx.ellipse(d.x * sx, d.y * sy, 3.6, 5.6, 0.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Subtle golden meridian lines when Therapist Sense is active
+      if (state.showTherapistSense) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 212, 118, 0.76)';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(-0.04 * sx, -0.56 * sy);
+        ctx.quadraticCurveTo(-0.16 * sx, 0.06 * sy, -0.06 * sx, 0.54 * sy);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0.18 * sx, -0.36 * sy);
+        ctx.quadraticCurveTo(0.22 * sx, 0.1 * sy, 0.02 * sx, 0.52 * sy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+    } else {
+      const sprite = this.getFootSprite(state.client.id, state.view, layout.viewerSlot);
+      const baseViewAspect = state.view === 'sole' ? 309 / 780 : 326 / 778;
+      const naturalAspect =
+        sprite.loaded && sprite.img.naturalHeight > 0
+          ? sprite.img.naturalWidth / sprite.img.naturalHeight
+          : baseViewAspect;
+      const structureWidthBias = state.client.structure.widthScale / state.client.structure.heightScale;
+      const sw = sh * naturalAspect * Math.min(1.18, Math.max(0.84, structureWidthBias));
+      const extraW = sw - layout.spriteWidth;
+      const drawOffsetX =
+        layout.viewerSlot === 'right' ? -layout.spriteWidth * 0.5 : -sw + layout.spriteWidth * 0.5;
+      const stampShiftX = layout.viewerSlot === 'right' ? -extraW * 0.5 : extraW * 0.5;
+
+      if (sprite.loaded && sprite.img.naturalWidth > 0 && this.layerCtx) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const lw = Math.max(2, Math.ceil(sw * dpr));
+        const lh = Math.max(2, Math.ceil(sh * dpr));
+        if (this.layerCanvas.width !== lw || this.layerCanvas.height !== lh) {
+          this.layerCanvas.width = lw;
+          this.layerCanvas.height = lh;
+        }
+
+        const lctx = this.layerCtx;
+        lctx.save();
+        lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        lctx.clearRect(0, 0, sw, sh);
+
+        lctx.globalCompositeOperation = 'source-over';
+        lctx.drawImage(sprite.img, 0, 0, sw, sh);
+        lctx.globalCompositeOperation = 'source-atop';
+
+        const footCenterInLayerX = sw * 0.5 + stampShiftX;
+
+        for (const stamp of state.stamps) {
+          if (stamp.foot !== layout.side || stamp.view !== state.view) continue;
+          const px = footCenterInLayerX + stamp.lx * sx;
+          const py = sh * 0.5 + stamp.ly * sy;
+          const rad = stamp.radius * layout.spriteWidth;
+          const sg = lctx.createRadialGradient(px, py, rad * 0.08, px, py, rad);
+          if (stamp.kind === 'oil') {
+            sg.addColorStop(0, `rgba(255, 253, 248, ${stamp.alpha * 0.62})`);
+            sg.addColorStop(0.5, this.hexToRgba(stamp.color, stamp.alpha * 0.34));
+            sg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          } else if (stamp.kind === 'stone') {
+            sg.addColorStop(0, `rgba(255, 194, 118, ${stamp.alpha * 0.54})`);
+            sg.addColorStop(0.58, `rgba(244, 126, 114, ${stamp.alpha * 0.28})`);
+            sg.addColorStop(1, 'rgba(255, 180, 120, 0)');
+          } else {
+            sg.addColorStop(0, `rgba(248, 124, 144, ${stamp.alpha * 0.42})`);
+            sg.addColorStop(1, 'rgba(248, 124, 144, 0)');
+          }
+          lctx.fillStyle = sg;
           lctx.beginPath();
-          lctx.ellipse(footCenterInLayerX + d.x * sx, sh * 0.5 + d.y * sy, 3.6, 5.6, 0.2, 0, Math.PI * 2);
+          lctx.arc(px, py, rad, 0, Math.PI * 2);
           lctx.fill();
         }
+
+        if (state.pointerDown && state.pointerInCanvas) {
+          const dx = state.pointer.x - layout.centerX;
+          const dy = state.pointer.y - (layout.centerY + breathBob);
+          const px = footCenterInLayerX + dx;
+          const py = sh * 0.5 + dy;
+          const dimpleR = 18 + state.pressure * 7.5;
+          const dimple = lctx.createRadialGradient(px - 3, py - 3, 2, px, py, dimpleR);
+          dimple.addColorStop(0, `rgba(148, 76, 62, ${0.18 + state.pressure * 0.065})`);
+          dimple.addColorStop(0.62, `rgba(242, 128, 144, ${0.14 + state.pressure * 0.035})`);
+          dimple.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          lctx.fillStyle = dimple;
+          lctx.beginPath();
+          lctx.arc(px, py, dimpleR, 0, Math.PI * 2);
+          lctx.fill();
+        }
+
+        if (state.wetness > 0.06 && state.stage !== 'soak') {
+          lctx.fillStyle = `rgba(232, 248, 255, ${state.wetness * 0.78})`;
+          const drops: Vec2[] = [
+            { x: -0.1, y: -0.35 },
+            { x: 0.16, y: -0.18 },
+            { x: -0.05, y: 0.08 },
+            { x: 0.14, y: 0.28 },
+            { x: -0.08, y: 0.44 },
+            { x: 0.06, y: 0.62 },
+          ];
+          for (const d of drops) {
+            lctx.beginPath();
+            lctx.ellipse(footCenterInLayerX + d.x * sx, sh * 0.5 + d.y * sy, 3.6, 5.6, 0.2, 0, Math.PI * 2);
+            lctx.fill();
+          }
+        }
+
+        if (state.showTherapistSense) {
+          lctx.strokeStyle = 'rgba(255, 212, 118, 0.68)';
+          lctx.lineWidth = 2.2;
+          lctx.setLineDash([6, 5]);
+          lctx.beginPath();
+          lctx.moveTo(footCenterInLayerX - 0.04 * sx, sh * 0.5 - 0.56 * sy);
+          lctx.quadraticCurveTo(
+            footCenterInLayerX - 0.16 * sx,
+            sh * 0.5 + 0.06 * sy,
+            footCenterInLayerX - 0.06 * sx,
+            sh * 0.5 + 0.54 * sy,
+          );
+          lctx.stroke();
+          lctx.beginPath();
+          lctx.moveTo(footCenterInLayerX + 0.18 * sx, sh * 0.5 - 0.36 * sy);
+          lctx.quadraticCurveTo(
+            footCenterInLayerX + 0.22 * sx,
+            sh * 0.5 + 0.1 * sy,
+            footCenterInLayerX + 0.02 * sx,
+            sh * 0.5 + 0.52 * sy,
+          );
+          lctx.stroke();
+          lctx.setLineDash([]);
+        }
+
+        lctx.restore();
+
+        ctx.save();
+        ctx.shadowColor = state.stage === 'soak' ? 'rgba(56, 36, 20, 0.16)' : 'rgba(56, 30, 16, 0.26)';
+        ctx.shadowBlur = state.stage === 'soak' ? 12 : 20;
+        ctx.shadowOffsetX = 6;
+        ctx.shadowOffsetY = 10;
+        ctx.drawImage(this.layerCanvas, drawOffsetX, -sh * 0.5, sw, sh);
+        ctx.restore();
       }
-
-      // 2d. Subtle golden meridian lines when Therapist Sense is active
-      if (state.showTherapistSense) {
-        lctx.strokeStyle = 'rgba(255, 212, 118, 0.68)';
-        lctx.lineWidth = 2.2;
-        lctx.setLineDash([6, 5]);
-        lctx.beginPath();
-        lctx.moveTo(footCenterInLayerX - 0.04 * sx, sh * 0.5 - 0.56 * sy);
-        lctx.quadraticCurveTo(
-          footCenterInLayerX - 0.16 * sx,
-          sh * 0.5 + 0.06 * sy,
-          footCenterInLayerX - 0.06 * sx,
-          sh * 0.5 + 0.54 * sy,
-        );
-        lctx.stroke();
-        lctx.beginPath();
-        lctx.moveTo(footCenterInLayerX + 0.18 * sx, sh * 0.5 - 0.36 * sy);
-        lctx.quadraticCurveTo(
-          footCenterInLayerX + 0.22 * sx,
-          sh * 0.5 + 0.1 * sy,
-          footCenterInLayerX + 0.02 * sx,
-          sh * 0.5 + 0.52 * sy,
-        );
-        lctx.stroke();
-        lctx.setLineDash([]);
-      }
-
-      lctx.restore();
-
-      // 3. Draw soft grounded shadow + composited AI foot sprite onto the main canvas!
-      ctx.save();
-      ctx.shadowColor = state.stage === 'soak' ? 'rgba(56, 36, 20, 0.16)' : 'rgba(56, 30, 16, 0.26)';
-      ctx.shadowBlur = state.stage === 'soak' ? 12 : 20;
-      ctx.shadowOffsetX = 6;
-      ctx.shadowOffsetY = 10;
-      ctx.drawImage(this.layerCanvas, drawOffsetX, -sh * 0.5, sw, sh);
-      ctx.restore();
     }
 
     // 4. Draw glowing tension knots (Stage 3 or Therapist Sense)

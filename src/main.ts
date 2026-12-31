@@ -14,6 +14,7 @@ import type {
 import { SpaAudioEngine } from './audio/spaAudio';
 import { loadSaveState, persistSaveState } from './game/saveSystem';
 import { SpaSessionController } from './game/sessionController';
+import { Foot3DRenderer } from './render/foot3dRenderer';
 import { FootCanvasRenderer } from './render/footRenderer';
 
 interface ToolMeta {
@@ -69,6 +70,11 @@ class SakuraSoleSpaApp {
   private session: SpaSessionController | null = null;
   private lastReport: SessionScoreBreakdown | null = null;
 
+  private bgCanvas: HTMLCanvasElement | null = null;
+  private bgCtx: CanvasRenderingContext2D | null = null;
+  private canvas3d: HTMLCanvasElement | null = null;
+  private foot3d: Foot3DRenderer | null = null;
+  private tilt3DEnabled = false;
   private canvas: HTMLCanvasElement | null = null;
   private ctx: CanvasRenderingContext2D | null = null;
   private rafId: number | null = null;
@@ -90,6 +96,8 @@ class SakuraSoleSpaApp {
         this.session.toggleView();
       } else if (key === 't') {
         this.session.toggleTherapistSense();
+      } else if (key === 'v') {
+        this.toggle3DTilt();
       } else if (key === 'm') {
         this.toggleMute();
       } else if (key === 'arrowup' || key === 'w') {
@@ -149,10 +157,23 @@ class SakuraSoleSpaApp {
 
   private returnToLobby(): void {
     this.stopLoop();
+    this.foot3d?.dispose();
+    this.foot3d = null;
+    this.bgCanvas = null;
+    this.bgCtx = null;
+    this.canvas3d = null;
+    this.canvas = null;
+    this.ctx = null;
     this.session = null;
     this.screen = 'lobby';
     this.modal = 'none';
     this.renderApp();
+  }
+
+  private toggle3DTilt(): void {
+    this.tilt3DEnabled = !this.tilt3DEnabled;
+    this.foot3d?.setTiltEnabled(this.tilt3DEnabled);
+    this.updateSalonHud();
   }
 
   private toggleMute(): void {
@@ -406,6 +427,8 @@ class SakuraSoleSpaApp {
           </aside>
 
           <section class="canvas-stage">
+            <canvas id="spa-bg-canvas"></canvas>
+            <canvas id="spa-3d-canvas"></canvas>
             <canvas id="spa-canvas"></canvas>
 
             <div class="stage-banner" id="stage-banner">
@@ -425,6 +448,7 @@ class SakuraSoleSpaApp {
 
             <div class="canvas-controls-float">
               <button class="float-chip" id="flip-view-btn" title="Flip Sole / Top Instep View (F)">🔄 Sole View [F]</button>
+              <button class="float-chip" id="tilt-3d-btn" title="Toggle 3D Spa-Chair Perspective Tilt (V)">📐 3D Angle [V]</button>
               <button class="float-chip" id="focus-foot-btn" title="Zoom Single Foot or Both">👣 Both Feet</button>
               <button class="float-chip" id="sense-btn" title="Toggle Meridian & Knot Sense (T)">👁️ Therapist Sense [T]</button>
             </div>
@@ -438,8 +462,20 @@ class SakuraSoleSpaApp {
       <div id="modal-root"></div>
     `;
 
+    this.bgCanvas = this.root.querySelector<HTMLCanvasElement>('#spa-bg-canvas');
+    this.bgCtx = this.bgCanvas?.getContext('2d') ?? null;
+    this.canvas3d = this.root.querySelector<HTMLCanvasElement>('#spa-3d-canvas');
     this.canvas = this.root.querySelector<HTMLCanvasElement>('#spa-canvas');
     this.ctx = this.canvas?.getContext('2d') ?? null;
+
+    this.foot3d?.dispose();
+    if (this.canvas3d) {
+      this.foot3d = new Foot3DRenderer(this.canvas3d);
+      this.foot3d.setTiltEnabled(this.tilt3DEnabled);
+      this.foot3d.preloadClient(c.id);
+    } else {
+      this.foot3d = null;
+    }
 
     this.root.querySelector('#back-lobby-btn')?.addEventListener('click', () => this.returnToLobby());
     this.root.querySelector('#salon-audio-btn')?.addEventListener('click', () => {
@@ -450,6 +486,7 @@ class SakuraSoleSpaApp {
     this.root.querySelector('#pressure-up')?.addEventListener('click', () => this.session?.adjustPressure(0.3));
     this.root.querySelector('#flip-view-btn')?.addEventListener('click', () => this.session?.toggleView());
     this.root.querySelector('#banner-flip-btn')?.addEventListener('click', () => this.session?.toggleView());
+    this.root.querySelector('#tilt-3d-btn')?.addEventListener('click', () => this.toggle3DTilt());
     this.root.querySelector('#sense-btn')?.addEventListener('click', () => this.session?.toggleTherapistSense());
     this.root.querySelector('#focus-foot-btn')?.addEventListener('click', () => {
       if (!this.session) return;
@@ -543,6 +580,15 @@ class SakuraSoleSpaApp {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = parent.clientWidth;
     const h = parent.clientHeight;
+
+    if (this.bgCanvas) {
+      this.bgCanvas.width = Math.round(w * dpr);
+      this.bgCanvas.height = Math.round(h * dpr);
+      this.bgCtx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    this.foot3d?.resize(w, h);
+
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
     if (this.ctx) {
@@ -694,6 +740,12 @@ class SakuraSoleSpaApp {
             ? '🦶 Left Zoom'
             : '🦶 Right Zoom';
       focusBtn.classList.toggle('active', s.focusMode !== 'both');
+    }
+
+    const tiltBtn = this.root.querySelector('#tilt-3d-btn');
+    if (tiltBtn) {
+      tiltBtn.classList.toggle('active', this.tilt3DEnabled);
+      tiltBtn.textContent = this.tilt3DEnabled ? '📐 3D Angle: ON [V]' : '📐 3D Angle [V]';
     }
 
     const senseBtn = this.root.querySelector('#sense-btn');
@@ -889,13 +941,21 @@ class SakuraSoleSpaApp {
     this.stopLoop();
     this.lastFrameTime = performance.now();
     const tick = (now: number) => {
-      const dt = (now - this.lastFrameTime) / 1000;
+      const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
       this.lastFrameTime = now;
       if (this.session && this.ctx && this.canvas) {
         this.session.update(dt);
         const w = this.canvas.parentElement?.clientWidth ?? 900;
         const h = this.canvas.parentElement?.clientHeight ?? 600;
-        this.renderer.render(this.ctx, w, h, this.session.getRenderState());
+        const renderState = this.session.getRenderState();
+
+        if (this.bgCtx) {
+          this.renderer.renderBackdrop(this.bgCtx, w, h, renderState);
+          const rendered3D = this.foot3d ? this.foot3d.render(renderState, dt) : false;
+          this.renderer.renderOverlay(this.ctx, w, h, renderState, rendered3D);
+        } else {
+          this.renderer.render(this.ctx, w, h, renderState);
+        }
       }
       this.rafId = window.requestAnimationFrame(tick);
     };

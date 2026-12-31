@@ -408,18 +408,18 @@ button:focus-visible {
 .guest-sidebar {
   background: var(--washi);
   border-right: 1px solid var(--hinoki-border);
-  padding: 11px 13px;
+  padding: 9px 12px;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 7px;
   overflow-y: auto;
 }
 
 .portrait-frame {
   position: relative;
-  border-radius: 16px;
+  border-radius: 14px;
   overflow: hidden;
-  height: 186px;
+  height: 164px;
   flex-shrink: 0;
   margin: 0 auto;
   width: 100%;
@@ -725,7 +725,7 @@ button:focus-visible {
   color: #7c4f0a;
 }
 
-/* Center Canvas Stage */
+/* Center Canvas Stage (3-layer hybrid stack: 2D Kyoto Backdrop -> 3D Blender Feet WebGL -> 2D Interactive Overlay) */
 .canvas-stage {
   position: relative;
   width: 100%;
@@ -734,10 +734,28 @@ button:focus-visible {
   background: #2f1f16;
 }
 
+#spa-bg-canvas,
+#spa-3d-canvas,
 #spa-canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   display: block;
+}
+
+#spa-bg-canvas {
+  z-index: 1;
+  pointer-events: none;
+}
+
+#spa-3d-canvas {
+  z-index: 2;
+  pointer-events: none;
+}
+
+#spa-canvas {
+  z-index: 3;
   cursor: none;
   touch-action: none;
 }
@@ -747,6 +765,7 @@ button:focus-visible {
   top: 14px;
   left: 50%;
   transform: translateX(-50%);
+  z-index: 10;
   width: min(94%, 720px);
   background: rgba(252, 246, 237, 0.93);
   border: 1px solid rgba(164, 121, 88, 0.36);
@@ -838,6 +857,7 @@ button:focus-visible {
   position: absolute;
   bottom: 12px;
   right: 14px;
+  z-index: 10;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
