@@ -85,28 +85,12 @@ function loadSprite(src: string): SpriteEntry {
   return entry;
 }
 
-/** Subtle per-client warm lighting tint overlaid via source-atop so each guest feels bespoke */
-const CLIENT_SKIN_TINTS: Record<string, string> = {
-  hana: 'rgba(255, 224, 232, 0.08)',
-  ren: 'rgba(232, 168, 122, 0.14)',
-  aoi: 'rgba(246, 236, 255, 0.12)',
-  yuki: 'rgba(255, 248, 242, 0.10)',
-};
-
 export class FootCanvasRenderer {
   private cushionSprite = loadSprite('./art/spa-cushion.jpg');
   private tubSprite = loadSprite('./art/hinoki-tub.jpg');
 
-  private footSprites: Record<FootView, Record<'left' | 'right', SpriteEntry>> = {
-    sole: {
-      left: loadSprite('./art/feet-sole-viewer-left.png'),
-      right: loadSprite('./art/feet-sole-viewer-right.png'),
-    },
-    top: {
-      left: loadSprite('./art/feet-top-viewer-left.png'),
-      right: loadSprite('./art/feet-top-viewer-right.png'),
-    },
-  };
+  /** Per-client bespoke anime foot sprite cache (hana, ren, aoi, yuki × sole/top × left/right) */
+  private footSpriteCache = new Map<string, SpriteEntry>();
 
   /** Reusable offscreen layer for alpha-clipped skin shaders (oil sheen, warmth, press dimple) */
   private layerCanvas: HTMLCanvasElement;
@@ -115,6 +99,16 @@ export class FootCanvasRenderer {
   constructor() {
     this.layerCanvas = document.createElement('canvas');
     this.layerCtx = this.layerCanvas.getContext('2d');
+  }
+
+  private getFootSprite(clientId: string, view: FootView, slot: 'left' | 'right'): SpriteEntry {
+    const key = `${clientId}-${view}-${slot}`;
+    let entry = this.footSpriteCache.get(key);
+    if (!entry) {
+      entry = loadSprite(`./art/feet/${clientId}-${view}-viewer-${slot}.png`);
+      this.footSpriteCache.set(key, entry);
+    }
+    return entry;
   }
 
   public render(ctx: CanvasRenderingContext2D, width: number, height: number, state: RenderState): void {
@@ -305,7 +299,7 @@ export class FootCanvasRenderer {
     layout: FootScreenLayout,
     state: RenderState,
   ): void {
-    const sprite = this.footSprites[state.view][layout.viewerSlot];
+    const sprite = this.getFootSprite(state.client.id, state.view, layout.viewerSlot);
     const footToes = state.toes.filter((t) => t.foot === layout.side);
 
     // Subtle organic breathing & playful tickle wiggle anchored from the ankle
@@ -328,8 +322,18 @@ export class FootCanvasRenderer {
 
     const sx = layout.scaleX;
     const sy = layout.scaleY;
-    const sw = layout.spriteWidth;
     const sh = layout.spriteHeight;
+    const naturalAspect =
+      sprite.loaded && sprite.img.naturalHeight > 0
+        ? sprite.img.naturalWidth / sprite.img.naturalHeight
+        : layout.spriteWidth / layout.spriteHeight;
+    const sw = sh * naturalAspect;
+    // If a sprite is slightly wider because of an outer ankle bow/tassel (e.g. Yuki's kumihimo cord),
+    // align the inner/medial edge cleanly with the layout box so landmarks stay centered on the foot!
+    const extraW = sw - layout.spriteWidth;
+    const drawOffsetX =
+      layout.viewerSlot === 'right' ? -layout.spriteWidth * 0.5 : -sw + layout.spriteWidth * 0.5;
+    const stampShiftX = layout.viewerSlot === 'right' ? -extraW * 0.5 : extraW * 0.5;
 
     ctx.save();
     // Anchor rotation near the bottom ankle so any tickle sway feels anatomically pivoted!
@@ -354,27 +358,21 @@ export class FootCanvasRenderer {
       lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       lctx.clearRect(0, 0, sw, sh);
 
-      // 1. Draw the studio-grade AI anime foot PNG into offscreen layer
+      // 1. Draw the client's bespoke studio-grade AI anime foot PNG into offscreen layer
       lctx.globalCompositeOperation = 'source-over';
       lctx.drawImage(sprite.img, 0, 0, sw, sh);
 
       // 2. Switch to source-atop so ALL tactile skin effects clip pixel-perfectly to the AI foot silhouette!
       lctx.globalCompositeOperation = 'source-atop';
 
-      // 2a. Subtle per-client warm lighting tint
-      const clientTint = CLIENT_SKIN_TINTS[state.client.id];
-      if (clientTint) {
-        lctx.fillStyle = clientTint;
-        lctx.fillRect(0, 0, sw, sh);
-      }
+      const footCenterInLayerX = sw * 0.5 + stampShiftX;
 
-      // 2b. Dynamic surface stamps (Aromatic Oil sheen, Warmth blush, Heated Basalt Stone glow)
+      // 2a. Dynamic surface stamps (Aromatic Oil sheen, Warmth blush, Heated Basalt Stone glow)
       for (const stamp of state.stamps) {
         if (stamp.foot !== layout.side || stamp.view !== state.view) continue;
-        // Map local (lx, ly) to offscreen sprite pixel coordinates (0..sw, 0..sh)
-        const px = sw * 0.5 + stamp.lx * sx;
+        const px = footCenterInLayerX + stamp.lx * sx;
         const py = sh * 0.5 + stamp.ly * sy;
-        const rad = stamp.radius * sw;
+        const rad = stamp.radius * layout.spriteWidth;
         const sg = lctx.createRadialGradient(px, py, rad * 0.08, px, py, rad);
         if (stamp.kind === 'oil') {
           sg.addColorStop(0, `rgba(255, 253, 248, ${stamp.alpha * 0.62})`);
@@ -394,11 +392,11 @@ export class FootCanvasRenderer {
         lctx.fill();
       }
 
-      // 2c. Real-time soft-tissue press indentation dimple directly under the therapist's pressed thumb/tool!
+      // 2b. Real-time soft-tissue press indentation dimple directly under the therapist's pressed thumb/tool!
       if (state.pointerDown && state.pointerInCanvas) {
         const dx = state.pointer.x - layout.centerX;
         const dy = state.pointer.y - (layout.centerY + breathBob);
-        const px = sw * 0.5 + dx;
+        const px = footCenterInLayerX + dx;
         const py = sh * 0.5 + dy;
         const dimpleR = 18 + state.pressure * 7.5;
         const dimple = lctx.createRadialGradient(px - 3, py - 3, 2, px, py, dimpleR);
@@ -411,7 +409,7 @@ export class FootCanvasRenderer {
         lctx.fill();
       }
 
-      // 2d. Glistening bath water droplets when waiting to be towel-dried
+      // 2c. Glistening bath water droplets when waiting to be towel-dried
       if (state.wetness > 0.06 && state.stage !== 'soak') {
         lctx.fillStyle = `rgba(232, 248, 255, ${state.wetness * 0.78})`;
         const drops: Vec2[] = [
@@ -424,23 +422,33 @@ export class FootCanvasRenderer {
         ];
         for (const d of drops) {
           lctx.beginPath();
-          lctx.ellipse(sw * 0.5 + d.x * sx, sh * 0.5 + d.y * sy, 3.6, 5.6, 0.2, 0, Math.PI * 2);
+          lctx.ellipse(footCenterInLayerX + d.x * sx, sh * 0.5 + d.y * sy, 3.6, 5.6, 0.2, 0, Math.PI * 2);
           lctx.fill();
         }
       }
 
-      // 2e. Subtle golden meridian lines when Therapist Sense is active
+      // 2d. Subtle golden meridian lines when Therapist Sense is active
       if (state.showTherapistSense) {
         lctx.strokeStyle = 'rgba(255, 212, 118, 0.68)';
         lctx.lineWidth = 2.2;
         lctx.setLineDash([6, 5]);
         lctx.beginPath();
-        lctx.moveTo(sw * 0.5 - 0.04 * sx, sh * 0.5 - 0.56 * sy);
-        lctx.quadraticCurveTo(sw * 0.5 - 0.16 * sx, sh * 0.5 + 0.06 * sy, sw * 0.5 - 0.06 * sx, sh * 0.5 + 0.54 * sy);
+        lctx.moveTo(footCenterInLayerX - 0.04 * sx, sh * 0.5 - 0.56 * sy);
+        lctx.quadraticCurveTo(
+          footCenterInLayerX - 0.16 * sx,
+          sh * 0.5 + 0.06 * sy,
+          footCenterInLayerX - 0.06 * sx,
+          sh * 0.5 + 0.54 * sy,
+        );
         lctx.stroke();
         lctx.beginPath();
-        lctx.moveTo(sw * 0.5 + 0.18 * sx, sh * 0.5 - 0.36 * sy);
-        lctx.quadraticCurveTo(sw * 0.5 + 0.22 * sx, sh * 0.5 + 0.1 * sy, sw * 0.5 + 0.02 * sx, sh * 0.5 + 0.52 * sy);
+        lctx.moveTo(footCenterInLayerX + 0.18 * sx, sh * 0.5 - 0.36 * sy);
+        lctx.quadraticCurveTo(
+          footCenterInLayerX + 0.22 * sx,
+          sh * 0.5 + 0.1 * sy,
+          footCenterInLayerX + 0.02 * sx,
+          sh * 0.5 + 0.52 * sy,
+        );
         lctx.stroke();
         lctx.setLineDash([]);
       }
@@ -453,7 +461,7 @@ export class FootCanvasRenderer {
       ctx.shadowBlur = state.stage === 'soak' ? 12 : 20;
       ctx.shadowOffsetX = 6;
       ctx.shadowOffsetY = 10;
-      ctx.drawImage(this.layerCanvas, -sw * 0.5, -sh * 0.5, sw, sh);
+      ctx.drawImage(this.layerCanvas, drawOffsetX, -sh * 0.5, sw, sh);
       ctx.restore();
     }
 
