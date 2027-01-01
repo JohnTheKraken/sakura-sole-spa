@@ -251,7 +251,7 @@ func _build_lobby_ui() -> void:
 	hero_v.add_child(h_title)
 
 	var h_sub := Label.new()
-	h_sub.text = "Real MakeHuman/MPFB2 sculpted 3D anatomy · Dermal Subsurface Scattering · Tactile soft-tissue massage & per-toe 3D articulation"
+	h_sub.text = "High-res 3D photogrammetry sculpted anatomy · 2K skin normal maps & recessed gel nails · Dermal SSS & tactile soft-tissue massage"
 	h_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	h_sub.add_theme_font_size_override("font_size", 14)
 	h_sub.add_theme_color_override("font_color", Color("#f8e9d6"))

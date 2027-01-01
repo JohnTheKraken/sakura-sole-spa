@@ -10,7 +10,7 @@ uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_disable
 uniform sampler2D oil_map : hint_default_black, filter_linear, repeat_disable;
 uniform sampler2D warmth_map : hint_default_black, filter_linear, repeat_disable;
 
-uniform float normal_scale : hint_range(0.0, 2.0) = 0.42;
+uniform float normal_scale : hint_range(0.0, 2.0) = 0.68;
 uniform float sss_strength : hint_range(0.0, 1.0) = 0.68;
 uniform vec3 sss_tint : source_color = vec3(1.0, 0.36, 0.26);
 uniform vec3 oil_sheen_tint : source_color = vec3(1.0, 0.96, 0.94);
@@ -25,7 +25,7 @@ uniform vec3 toe_pivots[5];
 uniform vec3 toe_stretch[5];
 
 void vertex() {
-	// Decode Blender COLOR_0 (`ToeRigCol`): R=(toeIdx+1)/5, G=MakeHuman toe weight, B=fat-pad squishiness
+	// Decode Blender COLOR_0 (`ToeRigCol`): R=(toeIdx+1)/5, G=toe weight, B=fat-pad squishiness
 	int toe_idx = int(round(COLOR.r * 5.0)) - 1;
 	float toe_w = clamp(COLOR.g, 0.0, 1.0);
 	float squish_w = clamp(COLOR.b, 0.22, 1.05);
@@ -48,7 +48,7 @@ void vertex() {
 		}
 	}
 
-	// 2. Per-toe 3D articulation (individual toe stretch + MTP curl/uncurl weighted by real MakeHuman weights!)
+	// 2. Per-toe 3D articulation (individual toe stretch + MTP curl/uncurl)
 	if (toe_idx >= 0 && toe_idx < 5 && toe_w > 0.015) {
 		vec3 st = toe_stretch[toe_idx];
 		vec3 piv = toe_pivots[toe_idx];
@@ -75,9 +75,14 @@ void vertex() {
 
 void fragment() {
 	vec3 base_col = texture(albedo_tex, UV).rgb;
-	float base_rough = texture(roughness_tex, UV).r;
-	float oil = texture(oil_map, UV).r;
-	vec3 warm = texture(warmth_map, UV).rgb;
+	// glTF 2.0 stores Roughness in the Green channel (0.06 manicured gel nails vs 0.44..0.64 skin)
+	float base_rough = texture(roughness_tex, UV).g;
+	float nail_mask = 1.0 - smoothstep(0.10, 0.28, base_rough);
+	float skin_mask = 1.0 - nail_mask;
+
+	// Dynamic 256x256 Oil Clearcoat & Warmth are painted onto clean split Sole/Top UV2
+	float oil = texture(oil_map, UV2).r * skin_mask;
+	vec3 warm = texture(warmth_map, UV2).rgb * skin_mask;
 	float warm_amt = clamp(max(warm.r, max(warm.g, warm.b)), 0.0, 1.0);
 
 	// Oxygenated rosy warmth bloom from kneading & Mt. Fuji basalt stones
@@ -86,20 +91,24 @@ void fragment() {
 	ALBEDO = mix(flushed, flushed * 0.96 + oil_sheen_tint * 0.04, oil * 0.35);
 
 	METALLIC = 0.0;
-	SPECULAR = mix(0.36, 0.62, oil);
-	ROUGHNESS = clamp(mix(base_rough, 0.14, oil * 0.86), 0.12, 0.82);
+	float skin_spec = mix(0.36, 0.62, oil);
+	SPECULAR = mix(skin_spec, 0.74, nail_mask);
 
-	CLEARCOAT = clamp(oil * 0.96, 0.0, 0.96);
-	CLEARCOAT_ROUGHNESS = mix(0.28, 0.09, oil);
+	float skin_rough = clamp(mix(base_rough, 0.14, oil * 0.86), 0.12, 0.82);
+	ROUGHNESS = mix(skin_rough, 0.06, nail_mask);
+
+	// Glossy gel clearcoat on manicured sculpted nails + live aromatic oil clearcoat on skin!
+	CLEARCOAT = clamp(max(oil * 0.96, nail_mask * 0.98), 0.0, 0.98);
+	CLEARCOAT_ROUGHNESS = mix(mix(0.28, 0.09, oil), 0.035, nail_mask);
 
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
-	NORMAL_MAP_DEPTH = normal_scale;
+	NORMAL_MAP_DEPTH = mix(normal_scale, normal_scale * 0.45, nail_mask);
 
-	// True Godot 4 Forward+ Screen-Space Subsurface Scattering (sss_mode_skin)!
-	SSS_STRENGTH = sss_strength * 0.68;
+	// True Godot 4 Forward+ Screen-Space Subsurface Scattering (sss_mode_skin) on dermal skin!
+	SSS_STRENGTH = sss_strength * 0.68 * mix(1.0, 0.14, nail_mask);
 	SSS_TRANSMITTANCE_COLOR = vec4(sss_tint, 1.0);
 	SSS_TRANSMITTANCE_DEPTH = 0.18;
-	SSS_TRANSMITTANCE_BOOST = 0.05;
+	SSS_TRANSMITTANCE_BOOST = 0.05 * skin_mask;
 
 	// Subtle basalt warmth emission
 	EMISSION = warm * 0.16;

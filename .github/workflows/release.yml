@@ -86,10 +86,10 @@ jobs:
             "date": "${DATE}",
             "size": ${SIZE},
             "notes": [
-              "Fixed Windows startup crash immediately after the Godot boot splash caused by Forward+ SSAO allocating mipmaps on a hidden 1x1 SubViewport during the Lobby screen",
-              "Guarded 3D SubViewport rendering on Lobby, minimize, and tiny window resizes, plus clean audio teardown on exit",
-              "Balanced Kyoto studio 3-point lighting, ACES tonemap exposure, and dermal SSS depth so fair & tan skin tones show natural arch/toe-cleft depth without highlight washout",
-              "Fixed Sole View calf clipping behind the linen spa towel backdrop"
+              "Rebuilt all 4 guests' 3D foot pairs directly from the real 168k-poly 3D photogrammetry foot scan with its genuine 2048x2048 normal map (real plantar sole wrinkles, arch folds, dorsal tendons, natural close-set toes, and sculpted recessed nail beds)",
+              "Eliminated floating nail shells: glossy manicured gel toenails (French sakura pearl, sunset tangerine, pastel lavender, camellia crimson) are now painted sub-millimeter flush inside the real sculpted nail beds with dedicated clearcoat gloss masking",
+              "Seamlessly extended the lower calf/shin from the scanned ankle with zero visible cut seam, and morphed unique proportions, arches, toe formulas & polar-fitted 3D anklets per guest",
+              "Upgraded skin_sss.gdshader to dual-UV (UV0 2K photogrammetry atlas + UV2 live massage oil clearcoat & warmth canvas) with GPU soft-tissue squish & 5-toe articulation"
             ],
             "download": "https://github.com/JohnTheKraken/sakura-sole-spa/releases/download/${RELEASE_TAG}/SakuraSoleSpa-Portable.zip",
             "hash": "${HASH}"
@@ -112,9 +112,9 @@ jobs:
           else
             gh release create "$RELEASE_TAG" \
               --title "Sakura Sole Spa ${VERSION}" \
-              --notes "- Fixed Windows startup crash right after the Godot boot splash (disabled hidden 3D SubViewport while on Lobby / tiny window sizes so Forward+ SSAO never allocates on a 1x1 framebuffer)
-          - Balanced Kyoto studio lighting, ACES exposure, and dermal SSS shading for natural porcelain & sun-kissed skin tones
-          - Fixed Sole View calf clipping behind the linen spa towel backdrop
+              --notes "- Rebuilt all 4 guests' 3D feet directly from the high-resolution 3D photogrammetry foot scan (real plantar creases, arch folds, natural close-set toes, dorsal tendons & sculpted recessed nail beds)
+          - Manicured glossy gel toenails embedded sub-millimeter flush into the real scanned nail beds (zero floating nail shells)
+          - Seamless anatomical lower-calf extension, per-guest morphs (Hana, Ren, Aoi, Yuki), polar-fitted 3D anklets, and dual-UV live oil/warmth painting in Godot 4.8 Forward+
           - Packaged as Game/SakuraSoleSpa.exe + Game/SakuraSoleSpa.pck inside SakuraSoleSpa-Portable.zip for Kraken Launcher" \
               "${ASSETS[@]}"
           fi

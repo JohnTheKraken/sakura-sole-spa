@@ -607,12 +607,12 @@ func update_stage(
 			var target_sy := 0.0
 			for tj in toe_joints:
 				if tj["foot"] == side_key and int(tj["toe_index"]) == k:
-					target_sx = float(tj["offset_x"]) * (0.28 if side_key == "right" else -0.28)
-					target_sy = -float(tj["offset_y"]) * 0.24
+					target_sx = float(tj["offset_x"]) * (0.14 if side_key == "right" else -0.14)
+					target_sy = -float(tj["offset_y"]) * 0.20
 					break
-			var breath_curl := sin(_time * 1.55 + float(k) * 0.35) * 0.016
-			var tickle_curl := tickle_twitch * (0.22 + 0.12 * sin(_time * 32.0 + float(k) * 1.35)) if tickle_twitch > 0.005 else 0.0
-			var pull_uncurl := -maxf(0.0, target_sy) * 1.6
+			var breath_curl := sin(_time * 1.55 + float(k) * 0.35) * 0.014
+			var tickle_curl := tickle_twitch * (0.17 + 0.09 * sin(_time * 32.0 + float(k) * 1.35)) if tickle_twitch > 0.005 else 0.0
+			var pull_uncurl := -maxf(0.0, target_sy) * 1.35
 			var target_curl := breath_curl + tickle_curl + reflex_curl + pull_uncurl
 			var cur_v: Vector3 = stretch_arr[k]
 			stretch_arr[k] = cur_v.lerp(Vector3(target_sx, target_sy, target_curl), toe_sm)
