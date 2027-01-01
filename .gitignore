@@ -1,6 +1,10 @@
 node_modules
 dist
+build
 release
+.godot
 *.local
 .DS_Store
 blender_scripts/_tex_cache/
+blender_scripts/_tex_cache_mpfb/
+

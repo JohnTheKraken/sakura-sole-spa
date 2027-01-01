@@ -7,12 +7,16 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.1.0)'
+        description: 'Release tag (e.g. v1.0.0)'
         required: true
-        default: 'v0.1.0'
+        default: 'v1.0.0'
 
 permissions:
   contents: write
+
+env:
+  GODOT_VERSION: '4.8-stable'
+  GODOT_TEMPLATE_DIR: '4.8.stable'
 
 jobs:
   release:
@@ -21,29 +25,48 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Cache Godot 4.8 binary & export templates
+        id: godot-cache
+        uses: actions/cache@v4
         with:
-          node-version: 22
-          cache: npm
+          path: |
+            ~/.local/bin/godot4
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
 
-      - name: Install dependencies and build
+      - name: Install Godot 4.8 & Windows Export Templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
         run: |
-          npm ci
-          npm run typecheck
-          npm test
-          npx vite build --base=./
+          mkdir -p ~/.local/bin ~/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR} /tmp/godot_dl
+          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot_dl/godot.zip
+          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o /tmp/godot_dl/templates.tpz
+          unzip -qo /tmp/godot_dl/godot.zip -d /tmp/godot_dl
+          mv /tmp/godot_dl/Godot_v${GODOT_VERSION}_linux.x86_64 ~/.local/bin/godot4
+          chmod +x ~/.local/bin/godot4
+          unzip -qo /tmp/godot_dl/templates.tpz -d /tmp/godot_dl/tpl
+          mv /tmp/godot_dl/tpl/templates/* ~/.local/share/godot/export_templates/${GODOT_TEMPLATE_DIR}/
+          rm -rf /tmp/godot_dl
+
+      - name: Import Godot assets, run tests & export Windows x86_64 build
+        run: |
+          ~/.local/bin/godot4 --version
+          ~/.local/bin/godot4 --headless --path . --import
+          ~/.local/bin/godot4 --headless --path . --script res://tests/run_tests.gd
+          mkdir -p build
+          ~/.local/bin/godot4 --headless --path . --export-release "Windows Desktop" build/SakuraSoleSpa.exe
+          ls -lh build/
 
       - name: Package SakuraSoleSpa-Portable.zip and update.json
         env:
           RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           mkdir -p release/_stage/Game
-          cp -r dist/* release/_stage/Game/
+          cp build/SakuraSoleSpa.exe release/_stage/Game/SakuraSoleSpa.exe
+          cp build/SakuraSoleSpa.pck release/_stage/Game/SakuraSoleSpa.pck
 
           (cd release/_stage && zip -rq ../SakuraSoleSpa-Portable.zip .)
-          if [ -f sakura-sole-spa.jpg ]; then
-            cp sakura-sole-spa.jpg release/sakura-sole-spa.jpg
+          if [ -f assets/art/cover.jpg ]; then
+            cp assets/art/cover.jpg release/cover.jpg
           fi
 
           VERSION="${RELEASE_TAG#v}"
@@ -57,11 +80,15 @@ jobs:
             "id": "sakura-sole-spa",
             "name": "Sakura Sole Spa",
             "version": "${VERSION}",
+            "runtime": "native",
+            "entry": "SakuraSoleSpa.exe",
+            "engine": "Godot 4.8 Forward+",
             "date": "${DATE}",
             "size": ${SIZE},
             "notes": [
-              "Cozy Kyoto anime foot massage & reflexology salon simulator with tactile mouse-movement physics",
-              "5-stage Japanese spa treatments (Hinoki Soak, Effleurage Oil Gliding, Deep Knot Kneading, Ashitsubo Reflexology & Toe Stretching, Hot Stone Finale) across 4 expressive anime clients"
+              "Full native Windows rebuild in Godot 4.8 Forward+ with true sss_mode_skin dermal Subsurface Scattering, SSAO, 4x MSAA, and 4096px soft directional shadows",
+              "Rebuilt all 4 guests' 3D feet directly from the artist-sculpted CC0 MakeHuman/MPFB2 human base mesh with distinct bone structures, arch vaults, toe formulas, glass-smooth 3D gel toenails, and polar-fitted 3D anklets",
+              "GPU-accelerated soft-tissue indentation & MakeHuman-weighted 5-toe 3D articulation, live 256x256 oil clearcoat & warmth painting, 24 emotion portraits, 5-stage Kyoto spa ritual, and Free Relaxation mode"
             ],
             "download": "https://github.com/JohnTheKraken/sakura-sole-spa/releases/download/${RELEASE_TAG}/SakuraSoleSpa-Portable.zip",
             "hash": "${HASH}"
@@ -75,8 +102,8 @@ jobs:
         run: |
           VERSION="${RELEASE_TAG#v}"
           ASSETS=(release/SakuraSoleSpa-Portable.zip release/update.json)
-          if [ -f release/sakura-sole-spa.jpg ]; then
-            ASSETS+=(release/sakura-sole-spa.jpg)
+          if [ -f release/cover.jpg ]; then
+            ASSETS+=(release/cover.jpg)
           fi
 
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
@@ -84,7 +111,9 @@ jobs:
           else
             gh release create "$RELEASE_TAG" \
               --title "Sakura Sole Spa ${VERSION}" \
-              --notes "- Initial Kraken Games Studio release of Sakura Sole Spa
-          - Installable and playable directly inside Kraken Launcher" \
+              --notes "- Full native Windows rebuild of Sakura Sole Spa in Godot 4.8 Forward+ (Vulkan/D3D12)
+          - Genuine artist-sculpted CC0 MakeHuman/MPFB2 3D feet (Hana, Ren, Aoi, Yuki) with unique bone structure, arch vault, toe formulas, 3D gel nails & anklets
+          - Real sss_mode_skin Subsurface Scattering, GPU soft-tissue squish & per-toe 3D articulation
+          - Packaged as Game/SakuraSoleSpa.exe + Game/SakuraSoleSpa.pck inside SakuraSoleSpa-Portable.zip for Kraken Launcher" \
               "${ASSETS[@]}"
           fi
