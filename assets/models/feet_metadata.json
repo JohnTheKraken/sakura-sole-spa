@@ -5,16 +5,16 @@
     "source": "Photogrammetry 3D Woman Foot Scan + Seamless Calf + 2K Normal & Embedded Gel Nails",
     "verts_per_foot": 22823,
     "faces_per_foot": 45644,
-    "glb_kb": 4424.8,
+    "glb_kb": 4404.0,
     "bounds": {
       "min_x": -0.2879,
       "max_x": 0.2879,
-      "min_y": -1.4286,
-      "max_y": 0.8401,
-      "min_z": -0.45,
-      "max_z": 0.9558,
-      "foot_min_y": -0.8401,
-      "foot_max_y": 0.8401
+      "min_y": -1.4215,
+      "max_y": 0.8406,
+      "min_z": -0.4435,
+      "max_z": 0.9602,
+      "foot_min_y": -0.8406,
+      "foot_max_y": 0.8406
     }
   },
   "ren": {
@@ -23,16 +23,16 @@
     "source": "Photogrammetry 3D Woman Foot Scan + Seamless Calf + 2K Normal & Embedded Gel Nails",
     "verts_per_foot": 22823,
     "faces_per_foot": 45644,
-    "glb_kb": 4457.9,
+    "glb_kb": 4437.5,
     "bounds": {
       "min_x": -0.337,
       "max_x": 0.337,
-      "min_y": -1.4719,
-      "max_y": 0.8705,
-      "min_z": -0.4823,
-      "max_z": 1.0129,
-      "foot_min_y": -0.8705,
-      "foot_max_y": 0.8705
+      "min_y": -1.4646,
+      "max_y": 0.8709,
+      "min_z": -0.4754,
+      "max_z": 1.0175,
+      "foot_min_y": -0.8709,
+      "foot_max_y": 0.8709
     }
   },
   "aoi": {
@@ -41,16 +41,16 @@
     "source": "Photogrammetry 3D Woman Foot Scan + Seamless Calf + 2K Normal & Embedded Gel Nails",
     "verts_per_foot": 22823,
     "faces_per_foot": 45644,
-    "glb_kb": 4427.6,
+    "glb_kb": 4407.1,
     "bounds": {
       "min_x": -0.3173,
       "max_x": 0.3173,
-      "min_y": -1.2599,
-      "max_y": 0.7634,
-      "min_z": -0.4824,
-      "max_z": 0.988,
-      "foot_min_y": -0.7634,
-      "foot_max_y": 0.7634
+      "min_y": -1.2533,
+      "max_y": 0.7636,
+      "min_z": -0.4753,
+      "max_z": 0.9928,
+      "foot_min_y": -0.7636,
+      "foot_max_y": 0.7636
     }
   },
   "yuki": {
@@ -59,16 +59,16 @@
     "source": "Photogrammetry 3D Woman Foot Scan + Seamless Calf + 2K Normal & Embedded Gel Nails",
     "verts_per_foot": 22823,
     "faces_per_foot": 45644,
-    "glb_kb": 4462.1,
+    "glb_kb": 4443.9,
     "bounds": {
       "min_x": -0.2724,
       "max_x": 0.2724,
-      "min_y": -1.5191,
-      "max_y": 0.8817,
-      "min_z": -0.4388,
-      "max_z": 0.9473,
-      "foot_min_y": -0.8817,
-      "foot_max_y": 0.8817
+      "min_y": -1.5118,
+      "max_y": 0.8823,
+      "min_z": -0.4325,
+      "max_z": 0.9514,
+      "foot_min_y": -0.8823,
+      "foot_max_y": 0.8823
     }
   }
 }

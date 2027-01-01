@@ -16,6 +16,7 @@ var fill_light: DirectionalLight3D
 var rim_light: DirectionalLight3D
 var backdrop_mesh: MeshInstance3D
 var backdrop_mat: StandardMaterial3D
+var contact_shadows: Dictionary = {}  # "left" | "right" -> MeshInstance3D
 
 var _tex_cushion: Texture2D
 var _tex_hinoki: Texture2D
@@ -39,6 +40,64 @@ func _ready() -> void:
 	_tex_hinoki = load("res://assets/art/hinoki-tub.jpg")
 	_build_studio_scene()
 
+func _create_kyoto_studio_sky() -> Sky:
+	# Synthesize a warm Kyoto shoji-screen studio HDRI panorama (128x64 RGBF) so Forward+ IBL
+	# gives silky window-light reflections across curved skin, tendons, and mirror-gloss gel nails!
+	var w := 128
+	var h := 64
+	var img := Image.create(w, h, false, Image.FORMAT_RGBF)
+	for py in range(h):
+		var v := (float(py) + 0.5) / float(h)
+		var theta := v * PI  # 0=zenith (+Y), PI=nadir (-Y)
+		var sy := cos(theta)
+		var sr := sin(theta)
+		for px in range(w):
+			var u := (float(px) + 0.5) / float(w)
+			var phi := (u - 0.5) * TAU
+			var d := Vector3(sr * sin(phi), sy, sr * cos(phi)).normalized()
+			# Warm cedar & shoji studio base ambient
+			var col := Color(0.24, 0.19, 0.16)
+			# Upper-right sunlit Kyoto shoji screen softbox (rich silky IBL reflections without overexposing!)
+			var key_dir := Vector3(0.42, 0.45, 0.78).normalized()
+			var key_w := pow(maxf(0.0, d.dot(key_dir)), 5.5)
+			col += Color(1.32, 1.12, 0.94) * key_w
+			# Left sakura-cream silk reflector fill
+			var fill_dir := Vector3(-0.68, 0.12, 0.72).normalized()
+			var fill_w := pow(maxf(0.0, d.dot(fill_dir)), 3.2)
+			col += Color(0.54, 0.44, 0.47) * fill_w
+			# Overhead warm paper-lantern rim strip
+			var rim_dir := Vector3(0.0, 0.86, 0.50).normalized()
+			var rim_w := pow(maxf(0.0, d.dot(rim_dir)), 7.0)
+			col += Color(0.75, 0.66, 0.56) * rim_w
+			# Warm linen/tatami floor bounce below
+			var floor_w := maxf(0.0, -d.y) * 0.35
+			col += Color(0.32, 0.23, 0.17) * floor_w
+			img.set_pixel(px, py, col)
+	var pan_tex := ImageTexture.create_from_image(img)
+	var sky_mat := PanoramaSkyMaterial.new()
+	sky_mat.panorama = pan_tex
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	return sky
+
+func _create_contact_shadow_tex() -> ImageTexture:
+	var sz := 128
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	for py in range(sz):
+		var dy := (float(py) + 0.5) / float(sz) * 2.0 - 1.0
+		for px in range(sz):
+			var dx := (float(px) + 0.5) / float(sz) * 2.0 - 1.0
+			# Soft warm anatomical footprint/heel contact shadow oval (strongest under heel/ankle!)
+			var d_main := (dx * dx) / 0.52 + ((dy - 0.08) * (dy - 0.08)) / 0.86
+			var d_heel := (dx * dx) / 0.36 + ((dy - 0.42) * (dy - 0.42)) / 0.44
+			var a1 := exp(-d_main * 2.3) * 0.30
+			var a2 := exp(-d_heel * 3.0) * 0.32
+			var a := clampf(a1 + a2, 0.0, 0.50)
+			# Warm deep cedar-linen umbra shadow (never cold black!)
+			img.set_pixel(px, py, Color(0.20, 0.12, 0.08, a))
+	return ImageTexture.create_from_image(img)
+
 func _build_studio_scene() -> void:
 	# ---- Camera3D framed squarely onto the Kyoto foot ottoman ----
 	camera = Camera3D.new()
@@ -49,68 +108,90 @@ func _build_studio_scene() -> void:
 	camera.look_at_from_position(Vector3(0.0, 0.0, 4.95), Vector3.ZERO, Vector3.UP)
 	add_child(camera)
 
-	# ---- Forward+ WorldEnvironment (Balanced ACES Filmic + warm Kyoto bounce + SSAO) ----
+	# ---- Forward+ WorldEnvironment (Kyoto Studio IBL HDRI + ACES Filmic + SSAO) ----
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.24, 0.16, 0.12)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(1.0, 0.92, 0.86)
-	env.ambient_light_energy = 0.22
+	env.sky = _create_kyoto_studio_sky()
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 0.85
+	env.ambient_light_energy = 0.28
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.82
+	env.tonemap_exposure = 0.72
 	env.ssao_enabled = true
-	env.ssao_radius = 0.22
-	env.ssao_intensity = 1.35
+	env.ssao_radius = 0.18
+	env.ssao_intensity = 1.25
 	env.glow_enabled = false
 	env_node = WorldEnvironment.new()
 	env_node.environment = env
 	add_child(env_node)
 
-	# ---- Warm Sculpted Kyoto Golden-Hour 3-Point Studio Lighting ----
+	# ---- Grounded Kyoto Shoji-Window 3-Point Studio Lighting (Tight Natural Soft Shadows!) ----
 	key_light = DirectionalLight3D.new()
 	key_light.name = "KeySun"
-	key_light.light_color = Color(1.0, 0.93, 0.84)
-	key_light.light_energy = 0.92
+	key_light.light_color = Color(1.0, 0.94, 0.87)
+	key_light.light_energy = 0.66
 	key_light.shadow_enabled = true
 	key_light.shadow_bias = 0.015
 	key_light.shadow_normal_bias = 1.2
-	key_light.shadow_blur = 2.8
+	key_light.shadow_blur = 4.6
 	key_light.directional_shadow_max_distance = 14.0
-	key_light.look_at_from_position(Vector3(2.4, 1.8, 2.3), Vector3.ZERO, Vector3.UP)
+	# Front-upper-right angle keeps real shadows tucked snugly right behind the feet instead of detached!
+	key_light.look_at_from_position(Vector3(1.15, 1.35, 3.65), Vector3.ZERO, Vector3.UP)
 	add_child(key_light)
 
 	fill_light = DirectionalLight3D.new()
 	fill_light.name = "FillSakura"
-	fill_light.light_color = Color(1.0, 0.86, 0.90)
-	fill_light.light_energy = 0.30
+	fill_light.light_color = Color(1.0, 0.84, 0.87)
+	fill_light.light_energy = 0.18
 	fill_light.shadow_enabled = false
-	fill_light.look_at_from_position(Vector3(-2.6, -0.6, 2.2), Vector3.ZERO, Vector3.UP)
+	fill_light.look_at_from_position(Vector3(-2.4, -0.5, 2.5), Vector3.ZERO, Vector3.UP)
 	add_child(fill_light)
 
 	rim_light = DirectionalLight3D.new()
 	rim_light.name = "RimLantern"
-	rim_light.light_color = Color(1.0, 0.95, 0.84)
-	rim_light.light_energy = 0.24
+	rim_light.light_color = Color(1.0, 0.95, 0.85)
+	rim_light.light_energy = 0.16
 	rim_light.shadow_enabled = false
-	rim_light.look_at_from_position(Vector3(0.0, 2.8, 1.2), Vector3.ZERO, Vector3.UP)
+	rim_light.look_at_from_position(Vector3(-0.3, 2.7, 1.3), Vector3.ZERO, Vector3.UP)
 	add_child(rim_light)
 
 	# ---- Grounded Shadow-Receiving Kyoto Spa Backdrop Plane (Linen Ottoman / Hinoki Tub) ----
 	backdrop_mesh = MeshInstance3D.new()
 	backdrop_mesh.name = "SpaBackdrop"
 	var q := QuadMesh.new()
-	q.size = Vector2(5.9, 3.55)
+	q.size = Vector2(5.45, 3.28)
 	backdrop_mesh.mesh = q
-	backdrop_mesh.position = Vector3(0.0, 0.0, -1.05)
+	backdrop_mesh.position = Vector3(0.0, 0.0, -0.92)
 	backdrop_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	backdrop_mat = StandardMaterial3D.new()
 	backdrop_mat.albedo_texture = _tex_cushion
-	backdrop_mat.albedo_color = Color(0.84, 0.80, 0.76)
+	backdrop_mat.albedo_color = Color(0.88, 0.84, 0.80)
 	backdrop_mat.roughness = 0.96
 	backdrop_mat.metallic = 0.0
 	backdrop_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	backdrop_mesh.material_override = backdrop_mat
 	add_child(backdrop_mesh)
+
+	# ---- Soft Grounded Contact-Shadow Cushion Decals Right Under Each Resting Foot & Heel ----
+	var cs_tex := _create_contact_shadow_tex()
+	for side_key in ["left", "right"]:
+		var cs_mi := MeshInstance3D.new()
+		cs_mi.name = "ContactShadow_%s" % side_key
+		var cq := QuadMesh.new()
+		cq.size = Vector2(0.82, 1.88)
+		cs_mi.mesh = cq
+		cs_mi.position = Vector3(-0.46 if side_key == "left" else 0.46, -0.10, -0.89)
+		cs_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var cmat := StandardMaterial3D.new()
+		cmat.albedo_texture = cs_tex
+		cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		cmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		cs_mi.material_override = cmat
+		add_child(cs_mi)
+		contact_shadows[side_key] = cs_mi
 
 func set_stage_visuals(stage_id: String, wetness: float) -> void:
 	_stage_id = stage_id
@@ -118,7 +199,7 @@ func set_stage_visuals(stage_id: String, wetness: float) -> void:
 	if backdrop_mat:
 		backdrop_mat.albedo_texture = _tex_hinoki if stage_id == "soak" else _tex_cushion
 	if key_light:
-		key_light.light_energy = 0.86 if stage_id == "soak" else 0.94
+		key_light.light_energy = 0.62 if stage_id == "soak" else 0.68
 
 func load_client(client_dict: Dictionary) -> void:
 	var cid: String = client_dict["id"]
@@ -558,6 +639,9 @@ func update_stage(
 		var pivot: Node3D = rig["pivot"]
 		var is_vis: bool = (focus_mode == "both" or focus_mode == side_key)
 		pivot.visible = is_vis
+		var cs_node: MeshInstance3D = contact_shadows.get(side_key)
+		if cs_node:
+			cs_node.visible = is_vis
 		var col: CollisionShape3D = rig["collider_shape"]
 		if col:
 			col.disabled = not is_vis
@@ -565,11 +649,17 @@ func update_stage(
 			continue
 
 		var is_viewer_left: bool = (side_key == left_viewer_side)
+		var pair_mode: float = 1.0 if focus_mode == "both" else 0.0
 		var target_x := 0.0 if focus_mode != "both" else (-gap if is_viewer_left else gap)
 		var target_scale := 1.15 if focus_mode != "both" else 0.94
-		var breath_y := sin(_time * 1.55 + (0.0 if side_key == "left" else 0.7)) * 0.008
-		var target_pos := Vector3(target_x, -0.05 + breath_y, 0.0)
-		var target_rot_z := (splay if is_viewer_left else -splay) + (sin(_time * 36.0) * 0.032 * tickle_twitch if tickle_twitch > 0.01 else 0.0)
+		var breath_y := sin(_time * 1.55 + (0.0 if side_key == "left" else 0.85)) * 0.007
+		# Natural relaxed resting asymmetry (eliminates stiff "twin-clone" mirror uncanny effect!)
+		var asym_y := (0.022 if side_key == "left" else -0.020) * pair_mode
+		var target_pos := Vector3(target_x, -0.05 + asym_y + breath_y, 0.0)
+		var base_splay := splay + (0.024 if side_key == "left" else 0.012) * pair_mode
+		var asym_yaw := (0.052 if is_viewer_left else -0.038) * pair_mode
+		var asym_pitch := (0.018 if side_key == "left" else -0.014) * pair_mode
+		var target_rot_z := (base_splay if is_viewer_left else -base_splay) + (sin(_time * 36.0) * 0.030 * tickle_twitch if tickle_twitch > 0.01 else 0.0)
 
 		if not rig["initialized"]:
 			rig["current_flip_y"] = target_flip_y
@@ -585,7 +675,14 @@ func update_stage(
 		pivot.position = rig["current_pos"]
 		pivot.scale = Vector3.ONE * float(rig["current_scale"])
 		pivot.rotation_order = EULER_ORDER_XZY
-		pivot.rotation = Vector3(-_current_tilt, float(rig["current_flip_y"]) + parallax_y, target_rot_z)
+		pivot.rotation = Vector3(-_current_tilt + asym_pitch, float(rig["current_flip_y"]) + parallax_y + asym_yaw, target_rot_z)
+
+		# Keep soft grounded contact-shadow cushion decal tucked snugly directly behind the resting foot & heel
+		if cs_node:
+			var p_cur: Vector3 = rig["current_pos"]
+			cs_node.position = Vector3(p_cur.x * 1.10 - 0.05, p_cur.y - 0.06, -0.89)
+			cs_node.rotation = Vector3(0.0, 0.0, target_rot_z * 0.65)
+			cs_node.scale = Vector3.ONE * (float(rig["current_scale"]) * 1.06)
 
 		# Update GPU soft-tissue press indentation!
 		var is_hit_this: bool = pointer_down and hit_info.get("hit", false) and hit_info.get("foot", "") == side_key
@@ -595,11 +692,12 @@ func update_stage(
 		if is_hit_this:
 			rig["current_hit_local"] = (rig["current_hit_local"] as Vector3).lerp(hit_info["local_mesh_pos"], minf(1.0, delta * 24.0))
 
-		# Update 5-toe 3D articulation (stretch + playful tickle toe-scrunch + breathing + arch reflex curl!)
+		# Update 5-toe 3D articulation (organic resting toe cascade + stretch + tickle curl + breathing!)
 		var reflex_curl := 0.0
 		if is_hit_this and float(hit_info.get("ly", 0.0)) > -0.35 and float(hit_info.get("ly", 0.0)) < 0.35 and view_mode == "sole":
 			reflex_curl = 0.08 * minf(1.3, pressure * 0.35)
 
+		var rest_toe_curls: PackedFloat32Array = PackedFloat32Array([-0.022, 0.008, 0.028, 0.048, 0.068]) if side_key == "right" else PackedFloat32Array([-0.010, 0.018, 0.038, 0.056, 0.075])
 		var stretch_arr: Array = rig["toe_stretch"]
 		var toe_sm := minf(1.0, delta * 15.0)
 		for k in range(5):
@@ -610,10 +708,10 @@ func update_stage(
 					target_sx = float(tj["offset_x"]) * (0.14 if side_key == "right" else -0.14)
 					target_sy = -float(tj["offset_y"]) * 0.20
 					break
-			var breath_curl := sin(_time * 1.55 + float(k) * 0.35) * 0.014
+			var breath_curl := sin(_time * 1.45 + float(k) * 0.42 + (0.0 if side_key == "right" else 1.2)) * 0.015
 			var tickle_curl := tickle_twitch * (0.17 + 0.09 * sin(_time * 32.0 + float(k) * 1.35)) if tickle_twitch > 0.005 else 0.0
 			var pull_uncurl := -maxf(0.0, target_sy) * 1.35
-			var target_curl := breath_curl + tickle_curl + reflex_curl + pull_uncurl
+			var target_curl := rest_toe_curls[k] + breath_curl + tickle_curl + reflex_curl + pull_uncurl
 			var cur_v: Vector3 = stretch_arr[k]
 			stretch_arr[k] = cur_v.lerp(Vector3(target_sx, target_sy, target_curl), toe_sm)
 

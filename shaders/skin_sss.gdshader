@@ -75,9 +75,9 @@ void vertex() {
 
 void fragment() {
 	vec3 base_col = texture(albedo_tex, UV).rgb;
-	// glTF 2.0 stores Roughness in the Green channel (0.06 manicured gel nails vs 0.44..0.64 skin)
+	// glTF 2.0 stores Roughness in the Green channel (0.05 manicured gel nails vs 0.36..0.56 silky skin)
 	float base_rough = texture(roughness_tex, UV).g;
-	float nail_mask = 1.0 - smoothstep(0.10, 0.28, base_rough);
+	float nail_mask = 1.0 - smoothstep(0.09, 0.24, base_rough);
 	float skin_mask = 1.0 - nail_mask;
 
 	// Dynamic 256x256 Oil Clearcoat & Warmth are painted onto clean split Sole/Top UV2
@@ -91,25 +91,30 @@ void fragment() {
 	ALBEDO = mix(flushed, flushed * 0.96 + oil_sheen_tint * 0.04, oil * 0.35);
 
 	METALLIC = 0.0;
-	float skin_spec = mix(0.36, 0.62, oil);
-	SPECULAR = mix(skin_spec, 0.74, nail_mask);
+	float skin_spec = mix(0.42, 0.66, oil);
+	SPECULAR = mix(skin_spec, 0.78, nail_mask);
 
-	float skin_rough = clamp(mix(base_rough, 0.14, oil * 0.86), 0.12, 0.82);
-	ROUGHNESS = mix(skin_rough, 0.06, nail_mask);
+	float skin_rough = clamp(mix(base_rough, 0.13, oil * 0.86), 0.11, 0.68);
+	ROUGHNESS = mix(skin_rough, 0.045, nail_mask);
 
-	// Glossy gel clearcoat on manicured sculpted nails + live aromatic oil clearcoat on skin!
-	CLEARCOAT = clamp(max(oil * 0.96, nail_mask * 0.98), 0.0, 0.98);
-	CLEARCOAT_ROUGHNESS = mix(mix(0.28, 0.09, oil), 0.035, nail_mask);
+	// Glossy mirror-like gel clearcoat on manicured sculpted nails + live aromatic oil clearcoat on skin!
+	CLEARCOAT = clamp(max(oil * 0.96, nail_mask * 1.0), 0.0, 1.0);
+	CLEARCOAT_ROUGHNESS = mix(mix(0.24, 0.08, oil), 0.028, nail_mask);
 
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
-	NORMAL_MAP_DEPTH = mix(normal_scale, normal_scale * 0.45, nail_mask);
+	NORMAL_MAP_DEPTH = mix(normal_scale * 0.82, normal_scale * 0.28, nail_mask);
 
 	// True Godot 4 Forward+ Screen-Space Subsurface Scattering (sss_mode_skin) on dermal skin!
-	SSS_STRENGTH = sss_strength * 0.68 * mix(1.0, 0.14, nail_mask);
+	SSS_STRENGTH = sss_strength * 0.78 * mix(1.0, 0.10, nail_mask);
 	SSS_TRANSMITTANCE_COLOR = vec4(sss_tint, 1.0);
-	SSS_TRANSMITTANCE_DEPTH = 0.18;
-	SSS_TRANSMITTANCE_BOOST = 0.05 * skin_mask;
+	SSS_TRANSMITTANCE_DEPTH = 0.24;
+	SSS_TRANSMITTANCE_BOOST = 0.08 * skin_mask;
 
-	// Subtle basalt warmth emission
-	EMISSION = warm * 0.16;
+	// Soft Anime-CG velvety dermal Fresnel peach translucency along grazing skin edges (FF7R / Stellar Blade feel!)
+	float ndotv = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	float peach_fresnel = pow(1.0 - ndotv, 3.2) * skin_mask;
+	vec3 dermal_sheen = base_col * vec3(1.08, 0.78, 0.72) * peach_fresnel * 0.065;
+
+	// Subtle basalt warmth emission + living dermal edge glow
+	EMISSION = warm * 0.16 + dermal_sheen;
 }

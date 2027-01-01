@@ -86,10 +86,10 @@ jobs:
             "date": "${DATE}",
             "size": ${SIZE},
             "notes": [
-              "Rebuilt all 4 guests' 3D foot pairs directly from the real 168k-poly 3D photogrammetry foot scan with its genuine 2048x2048 normal map (real plantar sole wrinkles, arch folds, dorsal tendons, natural close-set toes, and sculpted recessed nail beds)",
-              "Eliminated floating nail shells: glossy manicured gel toenails (French sakura pearl, sunset tangerine, pastel lavender, camellia crimson) are now painted sub-millimeter flush inside the real sculpted nail beds with dedicated clearcoat gloss masking",
-              "Seamlessly extended the lower calf/shin from the scanned ankle with zero visible cut seam, and morphed unique proportions, arches, toe formulas & polar-fitted 3D anklets per guest",
-              "Upgraded skin_sss.gdshader to dual-UV (UV0 2K photogrammetry atlas + UV2 live massage oil clearcoat & warmth canvas) with GPU soft-tissue squish & 5-toe articulation"
+              "Soft Anime-CG Realism polish (FF7 Remake / Stellar Blade feel): softened harsh dry mid-sole compression wrinkles by ~60% while keeping sculpted arch curves, fleshy heel/ball pads, and delicate youthful skin folds",
+              "Upgraded to razor-sharp 2048x2048 per-pixel manicured gel toenails (eliminating jagged polygon edges on dark polishes like Yuki's camellia crimson) with mirror-gloss clearcoat highlights",
+              "Added a custom Kyoto Shoji-Screen Studio HDRI IBL environment, soft peach-rose dermal Fresnel translucency glow, and PBR-calibrated multi-tone skin palettes so pale insteps glow creamy instead of clipping chalk-white",
+              "Grounded feet onto the folded linen towel with tighter front-window shadows, soft heel/ankle contact-shadow decals, a slenderer supramalleolar ankle taper, and a natural asymmetric resting pose & toe cascade"
             ],
             "download": "https://github.com/JohnTheKraken/sakura-sole-spa/releases/download/${RELEASE_TAG}/SakuraSoleSpa-Portable.zip",
             "hash": "${HASH}"
@@ -112,9 +112,9 @@ jobs:
           else
             gh release create "$RELEASE_TAG" \
               --title "Sakura Sole Spa ${VERSION}" \
-              --notes "- Rebuilt all 4 guests' 3D feet directly from the high-resolution 3D photogrammetry foot scan (real plantar creases, arch folds, natural close-set toes, dorsal tendons & sculpted recessed nail beds)
-          - Manicured glossy gel toenails embedded sub-millimeter flush into the real scanned nail beds (zero floating nail shells)
-          - Seamless anatomical lower-calf extension, per-guest morphs (Hana, Ren, Aoi, Yuki), polar-fitted 3D anklets, and dual-UV live oil/warmth painting in Godot 4.8 Forward+
+              --notes "- Soft Anime-CG Realism polish: softened harsh dry mid-sole wrinkles ~60%, calibrated warm multi-tone skin palettes (zero chalky highlight blowouts), and added a subtle peach-rose dermal Fresnel edge glow
+          - Razor-sharp 2048x2048 per-pixel manicured gel toenails flush inside all 5 sculpted nail beds
+          - Real Kyoto Shoji-Screen Studio HDRI IBL reflections + grounded heel/ankle contact shadows + slenderer feminine ankle taper + natural asymmetric resting pose & toe cascade
           - Packaged as Game/SakuraSoleSpa.exe + Game/SakuraSoleSpa.pck inside SakuraSoleSpa-Portable.zip for Kraken Launcher" \
               "${ASSETS[@]}"
           fi

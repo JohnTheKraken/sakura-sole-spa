@@ -120,11 +120,11 @@ FOOT_SPECS = {
         "nail_deep":  (0.845, 0.475, 0.595),
         "lunula_strength": 0.50,
         "french_tip": 0.65,
-        # Fair warm porcelain-peach skin w/ soft sakura-rose sole pads
-        "skin_base":   (0.945, 0.805, 0.730),
-        "skin_pallor": (0.982, 0.888, 0.832),
-        "skin_blush":  (0.895, 0.485, 0.535),
-        "skin_crease": (0.685, 0.445, 0.390),
+        # Fair warm porcelain-peach skin (PBR-calibrated so highlights roll off creamy, never chalk-white)
+        "skin_base":   (0.895, 0.742, 0.658),
+        "skin_pallor": (0.938, 0.822, 0.752),
+        "skin_blush":  (0.885, 0.455, 0.485),
+        "skin_crease": (0.715, 0.415, 0.355),
         "accessory": "ribbon_pink",
         "accessory_side": "right",
     },
@@ -141,15 +141,15 @@ FOOT_SPECS = {
         # Greek / Morton's athletic foot: 2nd toe naturally longer without stretching toe webbing
         "toe_len_mm": [-1.6, 2.2, 0.8, 0.2, 0.0],
         # Sporty sunset-tangerine glossy gel polish
-        "nail_color": (0.935, 0.545, 0.175),
-        "nail_deep":  (0.765, 0.365, 0.095),
+        "nail_color": (0.925, 0.525, 0.165),
+        "nail_deep":  (0.745, 0.345, 0.085),
         "lunula_strength": 0.38,
         "french_tip": 0.0,
-        # Sunlit golden-tan athletic skin w/ warm coral-terracotta pads
-        "skin_base":   (0.825, 0.608, 0.468),
-        "skin_pallor": (0.892, 0.702, 0.568),
-        "skin_blush":  (0.795, 0.410, 0.325),
-        "skin_crease": (0.545, 0.335, 0.240),
+        # Sunlit golden-tan athletic skin w/ warm coral-apricot subsurface depth
+        "skin_base":   (0.798, 0.578, 0.438),
+        "skin_pallor": (0.865, 0.668, 0.532),
+        "skin_blush":  (0.795, 0.395, 0.305),
+        "skin_crease": (0.585, 0.330, 0.228),
         "accessory": "cord_orange",
         "accessory_side": "right",
     },
@@ -166,15 +166,15 @@ FOOT_SPECS = {
         # Compact rounded Giselle toes: softer even curve
         "toe_len_mm": [-2.0, -0.5, 1.2, 1.2, 0.8],
         # Cute pastel-lavender glossy gel polish
-        "nail_color": (0.790, 0.665, 0.925),
-        "nail_deep":  (0.635, 0.495, 0.825),
+        "nail_color": (0.775, 0.640, 0.915),
+        "nail_deep":  (0.615, 0.470, 0.810),
         "lunula_strength": 0.44,
         "french_tip": 0.0,
-        # Fair creamy-porcelain skin w/ rose-lilac soft cushions
-        "skin_base":   (0.962, 0.858, 0.812),
-        "skin_pallor": (0.990, 0.920, 0.888),
-        "skin_blush":  (0.905, 0.545, 0.635),
-        "skin_crease": (0.720, 0.505, 0.480),
+        # Soft creamy-porcelain anime-CG skin w/ rosy blossom cushions
+        "skin_base":   (0.912, 0.788, 0.735),
+        "skin_pallor": (0.948, 0.858, 0.818),
+        "skin_blush":  (0.895, 0.505, 0.585),
+        "skin_crease": (0.735, 0.465, 0.440),
         "accessory": "silver_moon",
         "accessory_side": "left",
     },
@@ -187,19 +187,19 @@ FOOT_SPECS = {
         "instep_dome_mm": 4.5,
         "heel_narrow": 0.90,
         "pad_plump": 0.94,
-        "vein_alpha": 0.12,
+        "vein_alpha": 0.11,
         # Sleek poised straight classical toes
         "toe_len_mm": [2.8, 1.8, 0.5, -0.8, -1.5],
         # Deep camellia-crimson lacquer gel polish
-        "nail_color": (0.680, 0.095, 0.145),
-        "nail_deep":  (0.445, 0.045, 0.085),
-        "lunula_strength": 0.22,
+        "nail_color": (0.665, 0.090, 0.140),
+        "nail_deep":  (0.425, 0.042, 0.078),
+        "lunula_strength": 0.20,
         "french_tip": 0.0,
-        # Fair Kyoto ivory skin w/ delicate camellia-rose pads
-        "skin_base":   (0.958, 0.842, 0.785),
-        "skin_pallor": (0.990, 0.908, 0.868),
-        "skin_blush":  (0.885, 0.465, 0.508),
-        "skin_crease": (0.695, 0.470, 0.430),
+        # Refined Kyoto ivory skin w/ warm peach-camellia subsurface contours
+        "skin_base":   (0.906, 0.774, 0.708),
+        "skin_pallor": (0.944, 0.846, 0.794),
+        "skin_blush":  (0.880, 0.448, 0.482),
+        "skin_crease": (0.715, 0.435, 0.390),
         "accessory": "kumihimo_red",
         "accessory_side": "left",
     },
@@ -463,9 +463,12 @@ def load_and_prepare_canonical_scan():
             s_ant = step_dir.cross(s_lat).normalized()
             s_lat = s_ant.cross(step_dir).normalized()
 
-            # Natural feminine lower-calf flare (slender ankle narrows slightly then gently rounds into calf)
-            calf_scale_x = 1.0 - 0.04 * math.sin(t * math.pi * 0.6) + 0.16 * smoothstep_s(0.28, 1.0, t)
-            calf_scale_y = 1.0 - 0.02 * math.sin(t * math.pi * 0.6) + 0.18 * smoothstep_s(0.25, 1.0, t)
+            # Graceful feminine ankle-to-calf silhouette: slender supramalleolar ankle waist
+            # right above the ankle bones (t=0.15..0.42), then gently curving into the lower calf
+            ankle_waist = -0.13 * math.sin(min(1.0, t * 1.45) * math.pi)
+            calf_flare = 0.14 * smoothstep_s(0.42, 1.0, t)
+            calf_scale_x = 1.0 + ankle_waist + calf_flare
+            calf_scale_y = 1.0 + ankle_waist * 0.85 + calf_flare * 1.05
             # Flatten uneven cut-plane offset smoothly over first 4 rings
             rs_decay = math.exp(-t * 6.5)
             # Smoothly relax irregular scan cut contour toward clean oval calf cross-section
@@ -481,7 +484,7 @@ def load_and_prepare_canonical_scan():
                 ry = (ry0 * (1.0 - oval_blend) + ov_y * oval_blend) * calf_scale_y
                 # Slight natural calf belly bulge posteriorly (-ant)
                 if math.sin(th) < 0.0:
-                    ry += math.sin(th) * 6.0 * smoothstep_s(0.35, 1.0, t)
+                    ry += math.sin(th) * 5.0 * smoothstep_s(0.40, 1.0, t)
                 pt = cur_center + s_lat * rx + s_ant * ry + step_dir * (rs0 * rs_decay)
                 new_ring.append(bm.verts.new(pt))
 
@@ -535,6 +538,24 @@ def load_and_prepare_canonical_scan():
                 moves.append((v, avg))
         for v, avg in moves:
             v.co = avg
+
+    # Soften harsh dry mid-sole compression wrinkles (~60%) for youthful, supple Anime-CG skin
+    # while keeping arch curve, heel cushion, ball pad, and toe contours 100% intact!
+    bm.normal_update()
+    sole_wrinkle_verts = [
+        v for v in bm.verts
+        if -74.0 <= v.co.y <= 22.0 and v.normal.z < -0.22 and v.co.z < 52.0
+    ]
+    if sole_wrinkle_verts:
+        for _ in range(4):
+            bmesh.ops.smooth_vert(
+                bm,
+                verts=sole_wrinkle_verts,
+                factor=0.45,
+                use_axis_x=True,
+                use_axis_y=True,
+                use_axis_z=True,
+            )
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
@@ -1079,22 +1100,47 @@ def bake_2k_scan_textures(
     baked = (p_b[:, :-2] + 2.0 * p_b[:, 1:-1] + p_b[:, 2:]) * 0.25
     baked = (baked[:-2, :] + 2.0 * baked[1:-1, :] + baked[2:, :]) * 0.25
 
-    ao_map = np.clip(baked[:, :, 0], 0.16, 1.0)
+    ao_map = np.clip(baked[:, :, 0], 0.18, 1.0)
     xmm = baked[:, :, 1]
     ymm = baked[:, :, 2]
     zmm = baked[:, :, 3]
     nz = baked[:, :, 4]
-    nail_m = np.clip(baked[:, :, 5], 0.0, 1.0)
-    cut_m = np.clip(baked[:, :, 6], 0.0, 1.0)
-    nu = np.clip(baked[:, :, 7], 0.0, 1.0)
-    nv = np.clip(baked[:, :, 8], 0.0, 1.0)
 
-    # Sharpen nail_m slightly for crisp manicured gel polish edge inside the real cuticle!
-    nail_m = smoothstep_np(0.32, 0.68, nail_m)
+    # --- RAZOR-SHARP 2048x2048 PER-PIXEL ANALYTICAL NAIL BED MASKING (ZERO JAGGED EDGES!) ---
+    dorsal_gate_2k = smoothstep_np(0.22, 0.56, nz)
+    nail_m = np.zeros_like(xmm, dtype=np.float32)
+    cut_m = np.zeros_like(xmm, dtype=np.float32)
+    nu = np.full_like(xmm, 0.5, dtype=np.float32)
+    nv = np.full_like(xmm, 0.5, dtype=np.float32)
+
+    for (cx, cy, rx, ry, tilt_deg, p_exp) in CANONICAL_NAIL_BEDS:
+        ang = math.radians(tilt_deg)
+        ca, sa = math.cos(ang), math.sin(ang)
+        dx = xmm - cx
+        dy = ymm - cy
+        lx = (dx * ca - dy * sa) / rx
+        ly = (dx * sa + dy * ca) / ry
+        p_loc = np.where(ly < 0.0, 2.2, p_exp)
+        sdf = (np.abs(lx) ** p_loc + np.abs(ly) ** p_loc) ** (1.0 / p_loc)
+        # Ultra-clean salon-manicured anti-aliased edge at full 2048x2048 resolution!
+        m = (1.0 - smoothstep_np(0.955, 1.015, sdf)) * dorsal_gate_2k
+        cut_ring = np.exp(-((sdf - 1.035) / 0.11) ** 2) * dorsal_gate_2k * smoothstep_np(0.92, 0.25, ly)
+        better = m > nail_m
+        nail_m = np.maximum(nail_m, m)
+        cut_m = np.maximum(cut_m, cut_ring)
+        nu = np.where(better, np.clip(0.5 + lx * 0.5, 0.0, 1.0), nu)
+        nv = np.where(better, np.clip(0.5 + ly * 0.5, 0.0, 1.0), nv)
 
     w_plantar = smoothstep_np(0.10, -0.48, nz) * smoothstep_np(58.0, 12.0, zmm)
     w_dorsal = smoothstep_np(-0.08, 0.48, nz)
     w_calf = smoothstep_np(-112.0, -138.0, ymm)
+
+    # Soften harsh dry mid-sole compression wrinkles (~64%) while preserving delicate youthful creases!
+    w_midsole_wrinkle = (
+        w_plantar
+        * smoothstep_np(-86.0, -56.0, ymm)
+        * smoothstep_np(34.0, 8.0, ymm)
+    )
 
     def gauss_mm(cx, cy, sx, sy):
         return np.exp(-0.5 * (((xmm - cx) / sx) ** 2 + ((ymm - cy) / sy) ** 2))
@@ -1111,38 +1157,43 @@ def bake_2k_scan_textures(
             h(ia, ib + 1) * (1 - ua) + h(ia + 1, ib + 1) * ua
         ) * ub
 
+    n_low = snoise(xmm * 0.055 + 1.3, ymm * 0.055 + 2.7) - 0.5
     n_med = snoise(xmm * 0.18, ymm * 0.18) - 0.5
     n_fine = snoise(xmm * 0.85 + 4.1, ymm * 0.85 + 7.3) - 0.5
-    micro = n_med * 0.55 + n_fine * 0.45
+    micro = n_med * 0.52 + n_fine * 0.48
 
-    # Lifelike capillary rosy blush on heel pad, ball pad, outer border, toe pads & cuticles!
+    # Rich Anime-CG multi-tone capillary blush (rosy heel rim, metatarsal ball, toe pads, dorsal knuckles & cuticles!)
     sole_blush = w_plantar * (
-        0.64 * gauss_mm(-4.0, -82.0, 26.0, 30.0)
-        + 0.62 * gauss_mm(-18.0, 44.0, 25.0, 26.0)
-        + 0.54 * gauss_mm(18.0, 36.0, 24.0, 24.0)
-        + 0.34 * gauss_mm(28.0, -14.0, 16.0, 52.0)
-        + 0.68 * gauss_mm(0.0, 96.0, 44.0, 26.0)
+        0.70 * gauss_mm(-4.0, -82.0, 26.0, 30.0)
+        + 0.66 * gauss_mm(-18.0, 44.0, 25.0, 26.0)
+        + 0.58 * gauss_mm(18.0, 36.0, 24.0, 24.0)
+        + 0.36 * gauss_mm(28.0, -14.0, 16.0, 52.0)
+        + 0.74 * gauss_mm(0.0, 96.0, 44.0, 26.0)
     )
     dorsal_blush = (
-        0.30 * w_dorsal * gauss_mm(0.0, 96.0, 42.0, 24.0)
-        + 0.34 * cut_m
-        + 0.18 * gauss_mm(-28.0, -76.0, 14.0, 16.0) * smoothstep_np(22.0, 62.0, zmm)
-        + 0.16 * gauss_mm(26.0, -82.0, 14.0, 16.0) * smoothstep_np(22.0, 62.0, zmm)
+        0.42 * w_dorsal * gauss_mm(0.0, 94.0, 42.0, 24.0)
+        + 0.24 * w_dorsal * gauss_mm(0.0, 62.0, 38.0, 16.0)
+        + 0.38 * cut_m
+        + 0.24 * gauss_mm(-28.0, -76.0, 14.0, 16.0) * smoothstep_np(22.0, 62.0, zmm)
+        + 0.22 * gauss_mm(26.0, -82.0, 14.0, 16.0) * smoothstep_np(22.0, 62.0, zmm)
     )
-    blush = np.clip((sole_blush + dorsal_blush) * (1.0 - w_calf * 0.85), 0.0, 0.72)
+    blush = np.clip((sole_blush + dorsal_blush) * (1.0 - w_calf * 0.82), 0.0, 0.78)
 
-    # Lighter pale tone in the medial arch hollow & along dorsal instep/shin highlight
-    arch_pallor = 0.42 * w_plantar * gauss_mm(-18.0, -12.0, 22.0, 36.0)
-    dorsal_pallor = 0.16 * w_dorsal * gauss_mm(-2.0, -8.0, 28.0, 55.0)
+    # Luminous creamy-peach relief on medial arch vault & dorsal tendon crest
+    arch_pallor = 0.44 * w_plantar * gauss_mm(-18.0, -12.0, 22.0, 36.0)
+    dorsal_pallor = 0.20 * w_dorsal * gauss_mm(-2.0, -6.0, 26.0, 54.0)
     pallor = np.clip(arch_pallor + dorsal_pallor, 0.0, 0.48)
 
-    # Suppress scan-cut edge cavity/AO right across the ankle-to-calf seam so the transition is 100% seamless!
+    # Subtle natural cylindrical shin edge warmth so lower calves feel sculpted & three-dimensional
+    shin_edge = w_calf * smoothstep_np(14.0, 34.0, np.abs(xmm)) * 0.22
+
+    # Suppress scan-cut edge cavity/AO right across the ankle-to-calf seam AND soften harsh mid-sole dry wrinkles!
     seam_clear = smoothstep_np(-68.0, -96.0, ymm) * smoothstep_np(38.0, 64.0, zmm)
     ao_clean = ao_map * (1.0 - seam_clear) + 1.0 * seam_clear
-    cav_clean = cavity_2k * (1.0 - seam_clear)
+    cav_clean = cavity_2k * (1.0 - seam_clear) * (1.0 - w_midsole_wrinkle * 0.65)
 
-    # Real scan AO + 2048x2048 Normal-Map Cavity (highlights every genuine plantar crease, wrinkle & inter-toe shadow!)
-    crease_depth = np.clip((1.0 - ao_clean) * 0.72 + cav_clean * 0.46 + cut_m * 0.28, 0.0, 0.76)
+    # Warm peach-coral subsurface shadows (inter-toe valleys, gentle arch contours & cuticle rim)
+    crease_depth = np.clip((1.0 - ao_clean) * 0.68 + cav_clean * 0.34 + cut_m * 0.26 + shin_edge, 0.0, 0.74)
 
     sr, sg, sb = spec["skin_base"]
     pr, pg, pb = spec["skin_pallor"]
@@ -1153,9 +1204,14 @@ def bake_2k_scan_textures(
     g = sg * (1.0 - pallor) + pg * pallor
     b = sb * (1.0 - pallor) + pb * pallor
 
-    r = r * (1.0 - blush * 0.54) + br * (blush * 0.54)
-    g = g * (1.0 - blush * 0.54) + bg * (blush * 0.54)
-    b = b * (1.0 - blush * 0.54) + bb * (blush * 0.54)
+    # Organic low-frequency dermal warmth variation (breaks up uniform silicone/wax look!)
+    r = np.clip(r + n_low * 0.022, 0.0, 1.0)
+    g = np.clip(g + n_low * 0.014, 0.0, 1.0)
+    b = np.clip(b + n_low * 0.008, 0.0, 1.0)
+
+    r = r * (1.0 - blush * 0.56) + br * (blush * 0.56)
+    g = g * (1.0 - blush * 0.56) + bg * (blush * 0.56)
+    b = b * (1.0 - blush * 0.56) + bb * (blush * 0.56)
 
     # Subtle translucent dorsal veins for Yuki / Hana
     va = spec["vein_alpha"]
@@ -1164,39 +1220,36 @@ def bake_2k_scan_textures(
         vx2 = 10.0 - 4.5 * np.cos(ymm * 0.040)
         v_zone = w_dorsal * gauss_mm(0.0, -10.0, 26.0, 46.0) * (1.0 - w_calf)
         vein = (np.exp(-((xmm - vx1) / 1.8) ** 2) + 0.75 * np.exp(-((xmm - vx2) / 1.6) ** 2)) * v_zone
-        vm = np.clip(vein * va, 0.0, 0.18)
-        r = r * (1.0 - vm) + 0.44 * vm
-        g = g * (1.0 - vm) + 0.57 * vm
+        vm = np.clip(vein * va, 0.0, 0.16)
+        r = r * (1.0 - vm) + 0.46 * vm
+        g = g * (1.0 - vm) + 0.58 * vm
         b = b * (1.0 - vm) + 0.72 * vm
 
-    # Apply warm subsurface crease darkening (never muddy grey!)
-    r = r * (1.0 - crease_depth * 0.48) + cr * (crease_depth * 0.48)
-    g = g * (1.0 - crease_depth * 0.48) + cg * (crease_depth * 0.48)
-    b = b * (1.0 - crease_depth * 0.48) + cb * (crease_depth * 0.48)
+    # Apply warm subsurface crease shading (peach-coral hemoglobin glow, never dull grey!)
+    r = r * (1.0 - crease_depth * 0.46) + cr * (crease_depth * 0.46)
+    g = g * (1.0 - crease_depth * 0.46) + cg * (crease_depth * 0.46)
+    b = b * (1.0 - crease_depth * 0.46) + cb * (crease_depth * 0.46)
 
-    r = np.clip(r + micro * 0.016, 0.0, 1.0)
-    g = np.clip(g + micro * 0.013, 0.0, 1.0)
-    b = np.clip(b + micro * 0.011, 0.0, 1.0)
+    r = np.clip(r + micro * 0.012, 0.0, 1.0)
+    g = np.clip(g + micro * 0.010, 0.0, 1.0)
+    b = np.clip(b + micro * 0.008, 0.0, 1.0)
 
-    # --- PAINT MANICURED GEL TOENAILS DIRECTLY ONTO THE REAL SCULPTED NAIL BEDS ---
+    # --- PAINT RAZOR-SHARP 2K MANICURED GEL TOENAILS DIRECTLY ONTO THE SCULPTED NAIL BEDS ---
     nc_r, nc_g, nc_b = spec["nail_color"]
     nd_r, nd_g, nd_b = spec["nail_deep"]
 
-    # Rich nail-bed gradient: slightly deeper near cuticle & lateral edges, luminous center
     edge_curve = np.clip(np.abs(nu - 0.5) * 2.0, 0.0, 1.0) ** 2.0
-    root_depth = (1.0 - smoothstep_np(0.0, 0.34, nv)) * 0.55 + edge_curve * 0.38
+    root_depth = (1.0 - smoothstep_np(0.0, 0.34, nv)) * 0.52 + edge_curve * 0.36
     nr = nc_r * (1.0 - root_depth) + nd_r * root_depth
     ng = nc_g * (1.0 - root_depth) + nd_g * root_depth
     nb = nc_b * (1.0 - root_depth) + nd_b * root_depth
 
-    # Delicate pale lunula half-moon near cuticle base
-    lun_d = ((nu - 0.5) / 0.34) ** 2 + ((nv - 0.05) / 0.20) ** 2
+    lun_d = ((nu - 0.5) / 0.34) ** 2 + ((nv - 0.06) / 0.20) ** 2
     lun = (1.0 - smoothstep_np(0.55, 1.05, lun_d)) * spec["lunula_strength"]
-    nr = nr * (1.0 - lun * 0.55) + 0.99 * (lun * 0.55)
-    ng = ng * (1.0 - lun * 0.55) + 0.96 * (lun * 0.55)
-    nb = nb * (1.0 - lun * 0.55) + 0.95 * (lun * 0.55)
+    nr = nr * (1.0 - lun * 0.52) + 0.99 * (lun * 0.52)
+    ng = ng * (1.0 - lun * 0.52) + 0.96 * (lun * 0.52)
+    nb = nb * (1.0 - lun * 0.52) + 0.95 * (lun * 0.52)
 
-    # Optional French sakura pearl tip (Hana!)
     ft = spec["french_tip"]
     if ft > 0.01:
         tip_curve = 0.78 - 0.06 * ((nu - 0.5) * 2.0) ** 2
@@ -1205,7 +1258,6 @@ def bake_2k_scan_textures(
         ng = ng * (1.0 - tip_m) + 0.965 * tip_m
         nb = nb * (1.0 - tip_m) + 0.975 * tip_m
 
-    # Blend manicured gel polish cleanly into the real scanned nail beds
     r = r * (1.0 - nail_m) + nr * nail_m
     g = g * (1.0 - nail_m) + ng * nail_m
     b = b * (1.0 - nail_m) + nb * nail_m
@@ -1214,21 +1266,26 @@ def bake_2k_scan_textures(
     base_path = os.path.join(TEX_CACHE_DIR, f"{client_id}_skin_base.png")
     write_png_rgb(base_path, (base_rgb * 255.0).astype(np.uint8))
 
-    # --- 2048x2048 ROUGHNESS MAP (0.44..0.62 velvety skin vs 0.06 mirror-gloss gel toenails!) ---
-    # glTF 2.0 packs Roughness into the Green channel, so Godot's skin_sss.gdshader cleanly
-    # derives BOTH base roughness AND nail_mask = 1.0 - smoothstep(0.10, 0.28, rough_g)!
-    skin_rough = np.clip(0.50 + 0.06 * w_plantar + 0.05 * cavity_2k - 0.03 * pallor + micro * 0.03, 0.44, 0.64)
-    rough_val = skin_rough * (1.0 - nail_m) + 0.06 * nail_m
+    # --- 2048x2048 ROUGHNESS MAP (0.38..0.52 silky Anime-CG satin skin vs 0.05 mirror-gloss gel nails!) ---
+    skin_rough = np.clip(0.42 + 0.06 * w_plantar + 0.04 * cav_clean - 0.03 * pallor + micro * 0.025, 0.36, 0.56)
+    rough_val = skin_rough * (1.0 - nail_m) + 0.05 * nail_m
     rough_rgb = np.stack([rough_val, rough_val, rough_val], axis=-1)
     rough_path = os.path.join(TEX_CACHE_DIR, f"{client_id}_skin_rough.png")
     write_png_rgb(rough_path, (np.clip(rough_rgb, 0.0, 1.0) * 255.0).astype(np.uint8))
 
-    # --- 2048x2048 PRESERVED SCAN NORMAL MAP (softened slightly on painted gel nail plates!) ---
-    # Gel polish self-levels tiny longitudinal nail ridges slightly while preserving cuticle border!
+    # --- 2048x2048 SOFT ANIME-CG NORMAL MAP ---
+    # Soften harsh dry mid-sole compression wrinkles (~62%) + self-level glossy gel nail plates (~72%)
+    # while keeping crisp natural toe creases, arch contours, dorsal tendons & cuticle borders!
     n_out = raw_normal_rgb.copy()
-    gel_smooth = nail_m[:, :, None] * 0.52
     flat_n = np.array([0.5, 0.5, 1.0], dtype=np.float32)[None, None, :]
-    n_out = n_out * (1.0 - gel_smooth) + flat_n * gel_smooth
+    soften_amt = np.clip(
+        np.maximum(nail_m * 0.72, w_midsole_wrinkle * 0.62),
+        0.0,
+        0.78,
+    )[:, :, None]
+    # Also gently smooth out harsh micro-noise overall by 18% for youthful Anime-CG skin silkiness
+    soften_amt = np.clip(soften_amt + 0.18 * (1.0 - nail_m)[:, :, None], 0.0, 0.80)
+    n_out = n_out * (1.0 - soften_amt) + flat_n * soften_amt
     norm_path = os.path.join(TEX_CACHE_DIR, f"{client_id}_skin_normal.png")
     write_png_rgb(norm_path, (np.clip(n_out, 0.0, 1.0) * 255.0).astype(np.uint8))
 
