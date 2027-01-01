@@ -3,32 +3,45 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { FootSide } from '../data/types';
 import type { RenderState } from './footRenderer';
 
-interface FootMeshRig {
-  side: FootSide;
-  /** Outer positioning pivot in world/pixel space (handles center, breathing, splay, 3D flip) */
-  pivot: THREE.Group;
-  /** Inner normalization wrapper (centers Blender bbox at origin & rotates glTF Y-up -> camera-facing +Y toes / +Z dorsal) */
-  normalizer: THREE.Group;
-  /** Main deformable skin mesh */
-  skinMesh: THREE.Mesh;
-  /** Upgraded MeshPhysicalMaterial with dynamic oil clearcoat + rosy warmth */
-  skinMaterial: THREE.MeshPhysicalMaterial;
-  /** Cached rest geometry arrays for real-time 3D soft-tissue vertex indentation */
+interface DeformableMeshBuffers {
+  mesh: THREE.Mesh;
   restPositions: Float32Array;
   restNormals: Float32Array;
+  /** -1 for foot/ankle body, 0..4 for Toes 0..4 (decoded from COLOR_0.r) */
+  toeIndex: Int8Array;
+  /** 0..1 distal phalanx weight from MTP joint to toe tip (decoded from COLOR_0.g) */
+  toeWeight: Float32Array;
+  /** 0.25..1.0 anatomical fat-pad softness (decoded from COLOR_0.b; high on heel/ball/toe pads, firmer over malleoli) */
+  squishWeight: Float32Array;
+  /** Smoothed per-vertex normal-indentation depth */
   indentAmounts: Float32Array;
-  hasActiveIndent: boolean;
-  /** Measured mesh bounding box height in Blender local units */
+}
+
+interface FootMeshRig {
+  side: FootSide;
+  pivot: THREE.Group;
+  normalizer: THREE.Group;
+  skin: DeformableMeshBuffers;
+  nails: DeformableMeshBuffers | null;
+  skinMaterial: THREE.MeshPhysicalMaterial;
+  /** Measured MTP pivot centers (x, y, z) for each of the 5 toes in skin local space */
+  toePivots: THREE.Vector3[];
+  /** Smoothed per-toe 3D articulation states */
+  toeStretchX: Float32Array;
+  toeStretchY: Float32Array;
+  toeCurlRad: Float32Array;
+  hasActiveDeform: boolean;
+  /** Exact vertical span of the skin mesh in Blender units */
   meshHeight: number;
   /** Dynamic 256x256 clearcoat/oil gloss texture mapped to split planar skin UVs */
   oilCanvas: HTMLCanvasElement;
   oilCtx: CanvasRenderingContext2D;
   oilTexture: THREE.CanvasTexture;
-  /** Dynamic 256x256 subtle rosy warmth/stone glow emissive texture */
+  /** Dynamic 256x256 rosy warmth/basalt glow emissive texture */
   warmthCanvas: HTMLCanvasElement;
   warmthCtx: CanvasRenderingContext2D;
   warmthTexture: THREE.CanvasTexture;
-  /** Smoothed animation states */
+  /** Smoothed pose states */
   currentFlipY: number;
   currentWorldX: number;
   currentWorldY: number;
@@ -43,20 +56,94 @@ interface ClientModelBundle {
   right: FootMeshRig;
 }
 
-const CAMERA_FOV_DEG = 26;
+const CAMERA_FOV_DEG = 24;
 const HALF_FOV_TAN = Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV_DEG * 0.5));
 
 /**
- * Hybrid Three.js WebGL 3D Foot Renderer for Sakura Sole Spa.
+ * Decode Blender-baked vertex rig attribute (glTF COLOR_0) into fast typed arrays
+ * and remove the `color` attribute so Three.js PBR shaders never multiply vertex colors into skin albedo.
+ */
+function extractDeformableBuffers(mesh: THREE.Mesh, isNail: boolean): DeformableMeshBuffers {
+  const geom = mesh.geometry as THREE.BufferGeometry;
+  if (!geom.attributes.normal) {
+    geom.computeVertexNormals();
+  }
+  const posAttr = geom.attributes.position as THREE.BufferAttribute;
+  const normAttr = geom.attributes.normal as THREE.BufferAttribute;
+  const count = posAttr.count;
+
+  const restPositions = new Float32Array(posAttr.array.length);
+  restPositions.set(posAttr.array as Float32Array);
+
+  const restNormals = new Float32Array(normAttr.array.length);
+  restNormals.set(normAttr.array as Float32Array);
+
+  const toeIndex = new Int8Array(count);
+  toeIndex.fill(-1);
+  const toeWeight = new Float32Array(count);
+  const squishWeight = new Float32Array(count);
+  squishWeight.fill(isNail ? 0.0 : 0.65);
+
+  const colAttr = geom.attributes.color as THREE.BufferAttribute | undefined;
+  if (colAttr) {
+    for (let i = 0; i < count; i++) {
+      const r = colAttr.getX(i);
+      const g = colAttr.getY(i);
+      const b = colAttr.getZ(i);
+      // Encoded in Blender as (toe_idx + 1) / 5.0 -> 0.2, 0.4, 0.6, 0.8, 1.0 (0.0 = foot body)
+      const encodedToe = Math.round(r * 5.0) - 1;
+      if (encodedToe >= 0 && encodedToe <= 4 && g > 0.015) {
+        toeIndex[i] = encodedToe;
+        toeWeight[i] = Math.min(1.0, Math.max(0.0, g));
+      }
+      if (!isNail) {
+        squishWeight[i] = Math.min(1.1, Math.max(0.22, b));
+      }
+    }
+    geom.deleteAttribute('color');
+  }
+
+  return {
+    mesh,
+    restPositions,
+    restNormals,
+    toeIndex,
+    toeWeight,
+    squishWeight,
+    indentAmounts: new Float32Array(count),
+  };
+}
+
+/**
+ * Inject warm dermal Subsurface Scattering (SSS) wrap-lighting into Three.js MeshPhysicalMaterial
+ * so shadows across soft arches, toe clefts, and heels glow with lifelike oxygenated rose-peach warmth.
+ */
+function applySubsurfaceSkinShader(mat: THREE.MeshPhysicalMaterial): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+      // Warm oxygenated dermal subsurface wrap bounce across soft-tissue terminators
+      vec3 sssTint = vec3(1.0, 0.44, 0.38);
+      float ndv = clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0);
+      float rimSubsurface = pow(1.0 - ndv, 2.2) * 0.11;
+      reflectedLight.directDiffuse += diffuseColor.rgb * sssTint * 0.11;
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * sssTint * rimSubsurface;
+      `,
+    );
+  };
+  mat.customProgramCacheKey = () => 'sakura-sss-skin-v7';
+}
+
+/**
+ * Hybrid Three.js WebGL 3D Foot Renderer for Sakura Sole Spa (v0.7.0 Pure-Quad Anatomical Remodel).
  *
- * Composites realistic Blender-sculpted, PBR-textured 3D foot pairs (.glb) seamlessly over the
- * cozy 2D Kyoto spa backdrops (alpha: true) with:
- *   - Pixel-accurate alignment to FootScreenLayout (knots, Ashitsubo points & toe guides align 1:1)
- *   - Smooth 3D Sole <-> Top flipping animation
- *   - Real-time 3D soft-tissue vertex indentation under mouse pressure (with surrounding tissue bulge)
- *   - Dynamic PBR oil specular clearcoat & rosy stone warmth painted onto the 3D skin UV space
- *   - Realistic warm golden-hour Kyoto 3-point lighting & soft grounded shadows onto the 2D linen towel
- *   - Optional gentle 3D Spa-Chair Tilt angle so players can admire the sculpted arch & toes in 3D
+ * Features:
+ *   - Pure-quad subdivided anatomical 3D feet per guest (distinct bone structure, nail shape & skin)
+ *   - Warm dermal Subsurface Scattering (SSS) PBR skin shader + textured 3D gel/lacquer toenails
+ *   - Fat-pad-weighted 3D soft-tissue indentation under mouse pressure (deeper on heel/ball/toe cushions, firmer over bone)
+ *   - Per-toe 3D articulation: individual 3D toe & nail stretching, playful tickle toe-scrunch/flutter, and reflex curl
+ *   - Dynamic PBR oil specular clearcoat & rosy hot-stone warmth painted directly onto the 3D skin UVs
  */
 export class Foot3DRenderer {
   private renderer: THREE.WebGLRenderer | null = null;
@@ -87,7 +174,7 @@ export class Foot3DRenderer {
 
   constructor(canvas: HTMLCanvasElement) {
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(CAMERA_FOV_DEG, 1, 10, 8000);
+    this.camera = new THREE.PerspectiveCamera(CAMERA_FOV_DEG, 1, 10, 9000);
 
     try {
       const glRenderer = new THREE.WebGLRenderer({
@@ -99,7 +186,7 @@ export class Foot3DRenderer {
       glRenderer.setClearColor(0x000000, 0);
       glRenderer.outputColorSpace = THREE.SRGBColorSpace;
       glRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-      glRenderer.toneMappingExposure = 1.06;
+      glRenderer.toneMappingExposure = 1.04;
       glRenderer.shadowMap.enabled = true;
       glRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.renderer = glRenderer;
@@ -107,40 +194,36 @@ export class Foot3DRenderer {
       this.renderer = null;
     }
 
-    // ---- Warm Golden-Hour Kyoto Spa Studio 3-Point PBR Lighting ----
-    const hemi = new THREE.HemisphereLight(0xfff6ea, 0xd8a894, 1.15);
+    // ---- Warm Kyoto Golden-Hour Studio 3-Point PBR Lighting ----
+    const hemi = new THREE.HemisphereLight(0xfff7ec, 0xd9a794, 1.12);
     this.scene.add(hemi);
 
-    // Key sunbeam through shoji paper window (upper-right warm light casting soft grounded shadow)
-    const key = new THREE.DirectionalLight(0xfff1dc, 1.85);
-    key.position.set(420, 320, 920);
+    const key = new THREE.DirectionalLight(0xfff2de, 1.78);
+    key.position.set(420, 340, 940);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     key.shadow.camera.near = 100;
-    key.shadow.camera.far = 2600;
-    key.shadow.camera.left = -620;
-    key.shadow.camera.right = 620;
-    key.shadow.camera.top = 520;
-    key.shadow.camera.bottom = -520;
-    key.shadow.bias = -0.0005;
+    key.shadow.camera.far = 2800;
+    key.shadow.camera.left = -640;
+    key.shadow.camera.right = 640;
+    key.shadow.camera.top = 540;
+    key.shadow.camera.bottom = -540;
+    key.shadow.bias = -0.0004;
     key.shadow.radius = 5;
     this.scene.add(key);
     this.keyLight = key;
 
-    // Soft rosy sakura fill from viewer-left so medial arch hollows stay warm & readable
-    const fill = new THREE.DirectionalLight(0xffe0e6, 0.78);
-    fill.position.set(-480, -80, 620);
+    const fill = new THREE.DirectionalLight(0xffe2e8, 0.76);
+    fill.position.set(-480, -90, 640);
     this.scene.add(fill);
 
-    // Warm rim highlight from above toes to sculpt toe silhouettes & glossy gel nail highlights
-    const rim = new THREE.DirectionalLight(0xfff7e2, 0.68);
-    rim.position.set(0, 620, 360);
+    const rim = new THREE.DirectionalLight(0xfff8e6, 0.64);
+    rim.position.set(0, 640, 360);
     this.scene.add(rim);
 
-    // Transparent shadow-catcher plane right behind the feet to cast realistic shadows onto the 2D spa cushion!
-    this.shadowMat = new THREE.ShadowMaterial({ opacity: 0.24, transparent: true });
+    this.shadowMat = new THREE.ShadowMaterial({ opacity: 0.24, transparent: true, depthWrite: false });
     this.shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(2400, 1800), this.shadowMat);
-    this.shadowPlane.position.set(0, 0, -110);
+    this.shadowPlane.position.set(0, 0, -135);
     this.shadowPlane.receiveShadow = true;
     this.scene.add(this.shadowPlane);
   }
@@ -169,7 +252,6 @@ export class Foot3DRenderer {
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(this.width, this.height, false);
 
-    // Calibrate camera distance so at z=0, 1 Three.js world unit === 1 CSS pixel!
     const camDist = (this.height * 0.5) / HALF_FOV_TAN;
     this.camera.aspect = this.width / this.height;
     this.camera.position.set(0, 0, camDist);
@@ -178,7 +260,12 @@ export class Foot3DRenderer {
   }
 
   public preloadClient(clientId: string): void {
-    if (!this.renderer || this.bundleCache.has(clientId) || this.loadingClients.has(clientId) || this.failedClients.has(clientId)) {
+    if (
+      !this.renderer ||
+      this.bundleCache.has(clientId) ||
+      this.loadingClients.has(clientId) ||
+      this.failedClients.has(clientId)
+    ) {
       return;
     }
     this.loadingClients.add(clientId);
@@ -223,8 +310,6 @@ export class Foot3DRenderer {
   }
 
   private setupFootRig(side: FootSide, footNode: THREE.Object3D): FootMeshRig | null {
-    // Rotate glTF Y-up (+Z dorsal -> +Y, +Y toes -> -Z) by +90 deg around X so:
-    //   +X = right, +Y = up toward toes, +Z = dorsal facing viewer!
     const normalizer = new THREE.Group();
     footNode.position.set(0, 0, 0);
     footNode.rotation.set(Math.PI * 0.5, 0, 0);
@@ -232,19 +317,6 @@ export class Foot3DRenderer {
     normalizer.add(footNode);
     normalizer.updateMatrixWorld(true);
 
-    // Measure exact bounding box after orientation normalization and center it at origin
-    const bbox = new THREE.Box3().setFromObject(normalizer);
-    const size = new THREE.Vector3();
-    const center = new THREE.Vector3();
-    bbox.getSize(size);
-    bbox.getCenter(center);
-
-    footNode.position.set(-center.x, -center.y, -center.z);
-    normalizer.updateMatrixWorld(true);
-
-    let skinMesh: THREE.Mesh | null = null;
-
-    // Dynamic 256x256 clearcoat (oil gloss) & warmth emissive canvases mapped to the skin's split planar UV
     const oilCanvas = document.createElement('canvas');
     oilCanvas.width = 256;
     oilCanvas.height = 256;
@@ -263,6 +335,8 @@ export class Foot3DRenderer {
     const warmthTexture = new THREE.CanvasTexture(warmthCanvas);
     warmthTexture.flipY = false;
 
+    let skinMesh: THREE.Mesh | null = null;
+    let nailsMesh: THREE.Mesh | null = null;
     let upgradedSkinMat: THREE.MeshPhysicalMaterial | null = null;
 
     footNode.traverse((child) => {
@@ -277,35 +351,40 @@ export class Foot3DRenderer {
         skinMesh = child;
         const srcMat = child.material as THREE.MeshStandardMaterial;
         const phys = new THREE.MeshPhysicalMaterial({
-          color: srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff),
+          color: new THREE.Color(0xffffff),
           map: srcMat.map ?? null,
           roughnessMap: srcMat.roughnessMap ?? null,
           normalMap: srcMat.normalMap ?? null,
-          normalScale: new THREE.Vector2(0.32, 0.32),
+          normalScale: new THREE.Vector2(0.36, 0.36),
           roughness: 1.0,
           metalness: 0.0,
-          specularIntensity: 0.32,
-          sheen: 0.45,
-          sheenRoughness: 0.78,
-          sheenColor: new THREE.Color(0xffd4c8),
-          clearcoat: 0.85,
+          specularIntensity: 0.34,
+          sheen: 0.42,
+          sheenRoughness: 0.76,
+          sheenColor: new THREE.Color(0xffd6ca),
+          clearcoat: 0.88,
           clearcoatMap: oilTexture,
-          clearcoatRoughness: 0.16,
-          emissive: new THREE.Color(0xff8478),
+          clearcoatRoughness: 0.14,
+          emissive: new THREE.Color(0xff8274),
           emissiveMap: warmthTexture,
           emissiveIntensity: 0.38,
+          vertexColors: false,
         });
+        applySubsurfaceSkinShader(phys);
         child.material = phys;
         upgradedSkinMat = phys;
       } else if (isNail) {
+        nailsMesh = child;
         const srcMat = child.material as THREE.MeshStandardMaterial;
         const nailPhys = new THREE.MeshPhysicalMaterial({
-          color: srcMat.color ? srcMat.color.clone() : new THREE.Color(0xf48fb1),
-          roughness: 0.12,
-          metalness: 0.02,
+          color: srcMat.map ? new THREE.Color(0xffffff) : (srcMat.color ? srcMat.color.clone() : new THREE.Color(0xf48fb1)),
+          map: srcMat.map ?? null,
+          roughness: 0.10,
+          metalness: 0.01,
           clearcoat: 1.0,
-          clearcoatRoughness: 0.06,
-          reflectivity: 0.9,
+          clearcoatRoughness: 0.05,
+          reflectivity: 0.92,
+          vertexColors: false,
         });
         child.material = nailPhys;
       }
@@ -313,20 +392,45 @@ export class Foot3DRenderer {
 
     if (!skinMesh || !upgradedSkinMat) return null;
 
-    const geom = (skinMesh as THREE.Mesh).geometry as THREE.BufferGeometry;
-    const posAttr = geom.attributes.position as THREE.BufferAttribute;
-    if (!geom.attributes.normal) {
-      geom.computeVertexNormals();
+    const skinBuffers = extractDeformableBuffers(skinMesh, false);
+    const nailBuffers = nailsMesh ? extractDeformableBuffers(nailsMesh, true) : null;
+
+    // Anchor normalization STRICTLY to the anatomical foot skin mesh (excluding side ribbon bows/charms)
+    // and lock Z pivot right inside the metatarsal-calcaneal core (z = 0.03) so 3D Sole<->Top flips spin cleanly in place!
+    const skinBox = new THREE.Box3().setFromObject(skinMesh);
+    // Anchor vertical framing strictly to the anatomical foot-to-ankle range (-1.18 * maxY .. +maxY)
+    // so the extended lower-calf skirt hangs seamlessly off the bottom edge of the viewport!
+    const framingMaxY = skinBox.max.y;
+    const framingMinY = Math.max(skinBox.min.y, -framingMaxY * 1.18);
+    const framingCenterY = 0.5 * (framingMaxY + framingMinY);
+    const framingHeight = Math.max(0.5, framingMaxY - framingMinY);
+
+    footNode.position.set(0, -framingCenterY, -0.03);
+    normalizer.updateMatrixWorld(true);
+
+    // Compute exact MTP base pivot in local mesh coordinates for each of the 5 toes (0..4)
+    const toePivots: THREE.Vector3[] = [];
+    const rPos = skinBuffers.restPositions;
+    for (let k = 0; k < 5; k++) {
+      let sumX = 0;
+      let sumY = 0;
+      let sumZ = 0;
+      let cnt = 0;
+      for (let i = 0; i < skinBuffers.toeIndex.length; i++) {
+        if (skinBuffers.toeIndex[i] === k && skinBuffers.toeWeight[i] > 0.03 && skinBuffers.toeWeight[i] < 0.24) {
+          const i3 = i * 3;
+          sumX += rPos[i3];
+          sumY += rPos[i3 + 1];
+          sumZ += rPos[i3 + 2];
+          cnt++;
+        }
+      }
+      if (cnt > 0) {
+        toePivots.push(new THREE.Vector3(sumX / cnt, sumY / cnt, sumZ / cnt));
+      } else {
+        toePivots.push(new THREE.Vector3(0, 0.58, 0));
+      }
     }
-    const normAttr = geom.attributes.normal as THREE.BufferAttribute;
-
-    const restPositions = new Float32Array(posAttr.array.length);
-    restPositions.set(posAttr.array as Float32Array);
-
-    const restNormals = new Float32Array(normAttr.array.length);
-    restNormals.set(normAttr.array as Float32Array);
-
-    const indentAmounts = new Float32Array(posAttr.count);
 
     const pivot = new THREE.Group();
     pivot.name = `Pivot_${side}`;
@@ -336,13 +440,15 @@ export class Foot3DRenderer {
       side,
       pivot,
       normalizer,
-      skinMesh,
+      skin: skinBuffers,
+      nails: nailBuffers,
       skinMaterial: upgradedSkinMat,
-      restPositions,
-      restNormals,
-      indentAmounts,
-      hasActiveIndent: false,
-      meshHeight: Math.max(0.5, size.y),
+      toePivots,
+      toeStretchX: new Float32Array(5),
+      toeStretchY: new Float32Array(5),
+      toeCurlRad: new Float32Array(5),
+      hasActiveDeform: false,
+      meshHeight: framingHeight,
       oilCanvas,
       oilCtx,
       oilTexture,
@@ -357,10 +463,6 @@ export class Foot3DRenderer {
     };
   }
 
-  /**
-   * Render the 3D Blender feet layer synchronized with the live game RenderState.
-   * Returns true if 3D feet were rendered (so the 2D canvas renderer skips drawing 2D foot PNGs).
-   */
   public render(state: RenderState, dt: number): boolean {
     if (!this.renderer || this.disposed) return false;
 
@@ -382,19 +484,16 @@ export class Foot3DRenderer {
 
     bundle.root.visible = true;
 
-    // Smooth camera/stage 3D angle tilt (optional 3D Spa Perspective toggle + subtle alive mouse parallax!)
     const targetTilt = this.tiltEnabled ? 0.30 : 0.0;
-    const lerpSpeed = Math.min(1, dt * 8.5);
-    this.currentTiltRad += (targetTilt - this.currentTiltRad) * lerpSpeed;
+    this.currentTiltRad += (targetTilt - this.currentTiltRad) * Math.min(1, dt * 8.5);
 
-    // Subtle gentle pointer parallax when in 3D Tilt mode
-    const parallaxX = this.tiltEnabled && state.pointerInCanvas
-      ? ((state.pointer.x / this.width) - 0.5) * 0.14
-      : 0;
+    const parallaxX =
+      this.tiltEnabled && state.pointerInCanvas
+        ? ((state.pointer.x / this.width) - 0.5) * 0.14
+        : 0;
 
-    // Soften floor shadow slightly during Stage 1 water soak
     this.shadowMat.opacity = state.stage === 'soak' ? 0.13 : 0.25;
-    this.keyLight.intensity = state.stage === 'soak' ? 1.65 : 1.9;
+    this.keyLight.intensity = state.stage === 'soak' ? 1.62 : 1.82;
 
     const visibleSides = new Set<FootSide>(state.layouts.map((l) => l.side));
     const targetFlipY = state.view === 'sole' ? Math.PI : 0.0;
@@ -408,26 +507,25 @@ export class Foot3DRenderer {
       }
       rig.pivot.visible = true;
 
-      // Subtle organic breathing bob & tickle sway
       const breathBob = Math.sin(state.time * 1.55 + (rig.side === 'left' ? 0 : 0.7)) * 2.0;
       const tickleRot =
         state.tickleTwitch > 0.01
-          ? Math.sin(state.time * 38) * 0.042 * state.tickleTwitch
+          ? Math.sin(state.time * 36) * 0.036 * state.tickleTwitch
           : 0;
 
-      // Gentle elastic shift when stretching one of this foot's toes
-      let toeShiftX = 0;
-      let toeShiftY = 0;
+      // Subtle whole-foot sympathetic follow when stretching one of this foot's toes
+      let footFollowX = 0;
+      let footFollowY = 0;
       if (state.activeToeId) {
         const activeJoint = state.toes.find((t) => t.foot === rig.side && t.id === state.activeToeId);
         if (activeJoint) {
-          toeShiftX = activeJoint.currentOffsetX * layout.scaleX * 0.16;
-          toeShiftY = activeJoint.currentOffsetY * layout.scaleY * 0.16;
+          footFollowX = activeJoint.currentOffsetX * layout.scaleX * 0.045;
+          footFollowY = activeJoint.currentOffsetY * layout.scaleY * 0.045;
         }
       }
 
-      const targetWorldX = layout.centerX + toeShiftX - this.width * 0.5;
-      const targetWorldY = -(layout.centerY + breathBob + toeShiftY - this.height * 0.5);
+      const targetWorldX = layout.centerX + footFollowX - this.width * 0.5;
+      const targetWorldY = -(layout.centerY + breathBob + footFollowY - this.height * 0.5);
       const targetScale = layout.spriteHeight / rig.meshHeight;
 
       if (!rig.initializedPose) {
@@ -446,7 +544,6 @@ export class Foot3DRenderer {
 
       rig.pivot.position.set(rig.currentWorldX, rig.currentWorldY, 0);
       rig.pivot.scale.setScalar(rig.currentScale);
-      // Order: Z splay + tickle, X 3D-tilt inspection, Y smooth Sole<->Top 3D flip!
       rig.pivot.rotation.order = 'XZY';
       rig.pivot.rotation.set(
         -this.currentTiltRad,
@@ -456,7 +553,6 @@ export class Foot3DRenderer {
       rig.pivot.updateMatrixWorld(true);
     }
 
-    // Update dynamic oil gloss + rosy warmth textures when stamps change (throttled ~15Hz for zero lag)
     this.lastStampFrame += dt;
     if (state.stamps.length !== this.lastStampCount || this.lastStampFrame > 0.08) {
       this.lastStampCount = state.stamps.length;
@@ -464,8 +560,8 @@ export class Foot3DRenderer {
       this.updateDynamicSkinMaps(bundle, state);
     }
 
-    // Update real-time 3D soft-tissue vertex indentation under pressed mouse pointer!
-    this.updateSoftTissueIndentation(bundle, state, dt);
+    // Real-time 3D soft-tissue massage squish + individual 3D toe articulation!
+    this.updateSoftTissueAndToeArticulation(bundle, state, dt);
 
     this.renderer.render(this.scene, this.camera);
     return true;
@@ -488,11 +584,9 @@ export class Foot3DRenderer {
       for (const stamp of state.stamps) {
         if (stamp.foot !== rig.side) continue;
 
-        // Map game anatomy local coords (lx in [-0.5..0.5], ly in [-1..1]) -> glTF split planar UV (flipY=false):
-        //   lu = lx + 0.5 (0 = medial/big toe, 1 = lateral/pinky) works identically for BOTH feet.
-        //   In glTF UV space (v=0 at top, v=1 at bottom): ly=-1 (toes) -> py=0, ly=+1 (ankle) -> py=256!
         const lu = Math.max(0, Math.min(1, stamp.lx + 0.5));
-        const vGltf = Math.max(0, Math.min(1, (stamp.ly + 1) * 0.5));
+        const footFracY = Math.max(0, Math.min(1, (stamp.ly + 1) * 0.5));
+        const vGltf = 0.008 + footFracY * 0.852;
         const u = stamp.view === 'sole' ? 0.48 - lu * 0.46 : 0.52 + lu * 0.46;
         const px = u * 256;
         const py = vGltf * 256;
@@ -531,7 +625,7 @@ export class Foot3DRenderer {
     }
   }
 
-  private updateSoftTissueIndentation(
+  private updateSoftTissueAndToeArticulation(
     bundle: ClientModelBundle,
     state: RenderState,
     dt: number,
@@ -546,77 +640,205 @@ export class Foot3DRenderer {
       );
       this.raycaster.setFromCamera(this.ndc, this.camera);
 
-      const meshes = rigs.filter((r) => r.pivot.visible).map((r) => r.skinMesh);
+      const meshes = rigs.filter((r) => r.pivot.visible).map((r) => r.skin.mesh);
       const hits = this.raycaster.intersectObjects(meshes, false);
       if (hits.length > 0) {
         const hit = hits[0];
-        const rig = rigs.find((r) => r.skinMesh === hit.object);
+        const rig = rigs.find((r) => r.skin.mesh === hit.object);
         if (rig) {
           this.localHit.copy(hit.point);
-          rig.skinMesh.worldToLocal(this.localHit);
+          rig.skin.mesh.worldToLocal(this.localHit);
           hitBySide.set(rig.side, this.localHit.clone());
         }
       }
     }
 
-    const pressDepth = 0.024 + (state.pressure - 1) * 0.015; // 0.024 .. 0.069 Blender units!
-    const radius = 0.21 + (state.pressure - 1) * 0.025;
+    const basePressDepth = 0.026 + (state.pressure - 1) * 0.016;
+    const radius = 0.19 + (state.pressure - 1) * 0.024;
     const invRadiusSq = 1.0 / (radius * radius);
     const attackRate = Math.min(1, dt * 22);
-    const releaseRate = Math.min(1, dt * 9);
+    const releaseRate = Math.min(1, dt * 9.5);
+    const toeSmooth = Math.min(1, dt * 16);
 
     for (const rig of rigs) {
       const hitLocal = hitBySide.get(rig.side);
-      if (!hitLocal && !rig.hasActiveIndent) continue;
+      const medialSign = rig.side === 'right' ? -1 : 1; // In local space: RightFoot medial is -X, LeftFoot medial is +X
 
-      const geom = rig.skinMesh.geometry as THREE.BufferGeometry;
-      const posAttr = geom.attributes.position as THREE.BufferAttribute;
-      const posArr = posAttr.array as Float32Array;
-      const restPos = rig.restPositions;
-      const restNorm = rig.restNormals;
-      const indents = rig.indentAmounts;
-      const count = posAttr.count;
+      // 1. Compute target 3D articulation (stretch DX/DY + curl angle) for each of the 5 toes!
+      let anyToeMoving = false;
+      const reflexArchCurl =
+        hitLocal && hitLocal.y > -0.25 && hitLocal.y < 0.45 && hitLocal.z < 0.04
+          ? 0.09 * Math.min(1.3, state.pressure * 0.35)
+          : 0;
 
-      let maxAbsIndent = 0;
-
-      for (let i = 0; i < count; i++) {
-        const i3 = i * 3;
-        let targetIndent = 0;
-
-        if (hitLocal) {
-          const dx = restPos[i3] - hitLocal.x;
-          const dy = restPos[i3 + 1] - hitLocal.y;
-          const dz = restPos[i3 + 2] - hitLocal.z;
-          const distSq = dx * dx + dy * dy + dz * dz;
-          if (distSq < radius * radius * 2.4) {
-            const q = distSq * invRadiusSq;
-            // Realistic soft-tissue Mexican-hat kernel: smooth inward dimple + tiny 12% rim bulge!
-            const crater = Math.exp(-q * 2.6);
-            const rimBulge = -0.14 * Math.exp(-((q - 1.15) * (q - 1.15)) * 4.0);
-            targetIndent = (crater + rimBulge) * pressDepth;
-          }
+      for (let k = 0; k < 5; k++) {
+        const joint = state.toes.find((t) => t.foot === rig.side && t.toeIndex === k);
+        // Map local anatomy offset (lx: negative=medial, positive=lateral; ly: negative=toward toe tip)
+        let targetSX = 0;
+        let targetSY = 0;
+        if (joint) {
+          // RightFoot local +X is lateral (+lx); LeftFoot local +X is medial (-lx)
+          targetSX = joint.currentOffsetX * (rig.side === 'right' ? 1.15 : -1.15);
+          targetSY = -joint.currentOffsetY * 0.95;
         }
 
+        // Playful 3D tickle scrunch & organic breathing toe micro-relaxation!
+        const breathCurl = Math.sin(state.time * 1.55 + k * 0.35) * 0.018;
+        const tickleCurl =
+          state.tickleTwitch > 0.005
+            ? state.tickleTwitch * (0.24 + 0.14 * Math.sin(state.time * 32 + k * 1.35))
+            : 0;
+        // Pulling a toe gently dorsiflexes/uncurls it (-0.18 rad), tickling/reflex plantarflexes/curls it (+rad)!
+        const pullUncurl = -Math.max(0, targetSY) * 1.4;
+        const targetCurl = breathCurl + tickleCurl + reflexArchCurl + pullUncurl;
+
+        rig.toeStretchX[k] += (targetSX - rig.toeStretchX[k]) * toeSmooth;
+        rig.toeStretchY[k] += (targetSY - rig.toeStretchY[k]) * toeSmooth;
+        rig.toeCurlRad[k] += (targetCurl - rig.toeCurlRad[k]) * toeSmooth;
+
+        if (
+          Math.abs(rig.toeStretchX[k]) > 0.0004 ||
+          Math.abs(rig.toeStretchY[k]) > 0.0004 ||
+          Math.abs(rig.toeCurlRad[k]) > 0.002
+        ) {
+          anyToeMoving = true;
+        }
+      }
+
+      if (!hitLocal && !rig.hasActiveDeform && !anyToeMoving) continue;
+
+      // 2. Deform Skin Mesh (fat-pad-weighted soft-tissue indentation + 5-toe 3D articulation)
+      const skinMaxIndent = this.deformBuffer(
+        rig.skin,
+        rig,
+        hitLocal ?? null,
+        basePressDepth,
+        radius,
+        invRadiusSq,
+        attackRate,
+        releaseRate,
+        medialSign,
+        true,
+      );
+
+      // 3. Articulate 3D Toenails in exact lockstep with their host 3D toes!
+      if (rig.nails) {
+        this.deformBuffer(
+          rig.nails,
+          rig,
+          null,
+          0,
+          radius,
+          invRadiusSq,
+          attackRate,
+          releaseRate,
+          medialSign,
+          false,
+        );
+      }
+
+      rig.hasActiveDeform = skinMaxIndent > 0.00025 || anyToeMoving;
+    }
+  }
+
+  private deformBuffer(
+    buf: DeformableMeshBuffers,
+    rig: FootMeshRig,
+    hitLocal: THREE.Vector3 | null,
+    basePressDepth: number,
+    radius: number,
+    invRadiusSq: number,
+    attackRate: number,
+    releaseRate: number,
+    _medialSign: number,
+    recomputeNormals: boolean,
+  ): number {
+    const geom = buf.mesh.geometry as THREE.BufferGeometry;
+    const posAttr = geom.attributes.position as THREE.BufferAttribute;
+    const posArr = posAttr.array as Float32Array;
+    const restPos = buf.restPositions;
+    const restNorm = buf.restNormals;
+    const toeIdxArr = buf.toeIndex;
+    const toeWArr = buf.toeWeight;
+    const squishArr = buf.squishWeight;
+    const indents = buf.indentAmounts;
+    const count = posAttr.count;
+    const maxDistSq = radius * radius * 2.4;
+
+    let maxAbsIndent = 0;
+
+    // Precompute cos/sin for the 5 toes
+    const cosC = [0, 0, 0, 0, 0];
+    const sinC = [0, 0, 0, 0, 0];
+    for (let k = 0; k < 5; k++) {
+      cosC[k] = Math.cos(rig.toeCurlRad[k]);
+      sinC[k] = Math.sin(rig.toeCurlRad[k]);
+    }
+
+    for (let i = 0; i < count; i++) {
+      const i3 = i * 3;
+      let px = restPos[i3];
+      let py = restPos[i3 + 1];
+      let pz = restPos[i3 + 2];
+
+      // A. Fat-pad-weighted soft-tissue press indentation
+      if (hitLocal || indents[i] !== 0) {
+        let targetIndent = 0;
+        if (hitLocal) {
+          const dx = px - hitLocal.x;
+          const dy = py - hitLocal.y;
+          const dz = pz - hitLocal.z;
+          const distSq = dx * dx + dy * dy + dz * dz;
+          if (distSq < maxDistSq) {
+            const q = distSq * invRadiusSq;
+            const crater = Math.exp(-q * 2.6);
+            const rimBulge = -0.15 * Math.exp(-((q - 1.15) * (q - 1.15)) * 4.0);
+            targetIndent = (crater + rimBulge) * basePressDepth * squishArr[i];
+          }
+        }
         const prev = indents[i];
         const rate = Math.abs(targetIndent) > Math.abs(prev) ? attackRate : releaseRate;
         const next = prev + (targetIndent - prev) * rate;
-        const cleaned = Math.abs(next) < 0.00025 ? 0 : next;
+        const cleaned = Math.abs(next) < 0.0002 ? 0 : next;
         indents[i] = cleaned;
+        if (Math.abs(cleaned) > maxAbsIndent) maxAbsIndent = Math.abs(cleaned);
 
-        if (Math.abs(cleaned) > maxAbsIndent) {
-          maxAbsIndent = Math.abs(cleaned);
+        if (cleaned !== 0) {
+          px -= restNorm[i3] * cleaned;
+          py -= restNorm[i3 + 1] * cleaned;
+          pz -= restNorm[i3 + 2] * cleaned;
         }
-
-        // Displace vertex inward along -restNormal
-        posArr[i3] = restPos[i3] - restNorm[i3] * cleaned;
-        posArr[i3 + 1] = restPos[i3 + 1] - restNorm[i3 + 1] * cleaned;
-        posArr[i3 + 2] = restPos[i3 + 2] - restNorm[i3 + 2] * cleaned;
       }
 
-      posAttr.needsUpdate = true;
-      geom.computeVertexNormals();
-      rig.hasActiveIndent = maxAbsIndent > 0.0003;
+      // B. Per-Toe 3D MTP Joint Rotation (Curl / Tickle / Uncurl) & Elastic Stretch
+      const tk = toeIdxArr[i];
+      if (tk >= 0) {
+        const w = toeWArr[i];
+        const piv = rig.toePivots[tk];
+        const dy = py - piv.y;
+        const dz = pz - piv.z;
+        // Positive curl rotates distal toe (+Y) downward toward plantar (-Z) around MTP pivot!
+        const c = cosC[tk];
+        const s = sinC[tk];
+        const rotY = piv.y + dy * c + dz * s;
+        const rotZ = piv.z - dy * s + dz * c;
+        py = py + (rotY - py) * w;
+        pz = pz + (rotZ - pz) * w;
+
+        px += rig.toeStretchX[tk] * w;
+        py += rig.toeStretchY[tk] * w;
+      }
+
+      posArr[i3] = px;
+      posArr[i3 + 1] = py;
+      posArr[i3 + 2] = pz;
     }
+
+    posAttr.needsUpdate = true;
+    if (recomputeNormals) {
+      geom.computeVertexNormals();
+    }
+    return maxAbsIndent;
   }
 
   public dispose(): void {
