@@ -49,66 +49,64 @@ func _build_studio_scene() -> void:
 	camera.look_at_from_position(Vector3(0.0, 0.0, 4.95), Vector3.ZERO, Vector3.UP)
 	add_child(camera)
 
-	# ---- Forward+ WorldEnvironment (ACES Filmic + warm Kyoto bounce + SSAO + subtle glow) ----
+	# ---- Forward+ WorldEnvironment (Balanced ACES Filmic + warm Kyoto bounce + SSAO) ----
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.26, 0.18, 0.13)
+	env.background_color = Color(0.24, 0.16, 0.12)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(1.0, 0.94, 0.88)
-	env.ambient_light_energy = 0.48
+	env.ambient_light_color = Color(1.0, 0.92, 0.86)
+	env.ambient_light_energy = 0.22
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.04
+	env.tonemap_exposure = 0.82
 	env.ssao_enabled = true
-	env.ssao_radius = 0.18
-	env.ssao_intensity = 1.15
-	env.glow_enabled = true
-	env.glow_intensity = 0.18
-	env.glow_bloom = 0.08
-	env.glow_hdr_threshold = 1.15
+	env.ssao_radius = 0.22
+	env.ssao_intensity = 1.35
+	env.glow_enabled = false
 	env_node = WorldEnvironment.new()
 	env_node.environment = env
 	add_child(env_node)
 
-	# ---- Warm Kyoto Golden-Hour 3-Point Studio Lighting ----
+	# ---- Warm Sculpted Kyoto Golden-Hour 3-Point Studio Lighting ----
 	key_light = DirectionalLight3D.new()
 	key_light.name = "KeySun"
-	key_light.light_color = Color(1.0, 0.95, 0.87)
-	key_light.light_energy = 1.55
+	key_light.light_color = Color(1.0, 0.93, 0.84)
+	key_light.light_energy = 0.92
 	key_light.shadow_enabled = true
 	key_light.shadow_bias = 0.015
 	key_light.shadow_normal_bias = 1.2
-	key_light.shadow_blur = 2.6
-	key_light.directional_shadow_max_distance = 12.0
-	key_light.look_at_from_position(Vector3(1.8, 1.4, 3.8), Vector3.ZERO, Vector3.UP)
+	key_light.shadow_blur = 2.8
+	key_light.directional_shadow_max_distance = 14.0
+	key_light.look_at_from_position(Vector3(2.4, 1.8, 2.3), Vector3.ZERO, Vector3.UP)
 	add_child(key_light)
 
 	fill_light = DirectionalLight3D.new()
 	fill_light.name = "FillSakura"
-	fill_light.light_color = Color(1.0, 0.89, 0.92)
-	fill_light.light_energy = 0.58
+	fill_light.light_color = Color(1.0, 0.86, 0.90)
+	fill_light.light_energy = 0.30
 	fill_light.shadow_enabled = false
-	fill_light.look_at_from_position(Vector3(-2.4, -0.5, 2.8), Vector3.ZERO, Vector3.UP)
+	fill_light.look_at_from_position(Vector3(-2.6, -0.6, 2.2), Vector3.ZERO, Vector3.UP)
 	add_child(fill_light)
 
 	rim_light = DirectionalLight3D.new()
 	rim_light.name = "RimLantern"
-	rim_light.light_color = Color(1.0, 0.96, 0.86)
-	rim_light.light_energy = 0.48
+	rim_light.light_color = Color(1.0, 0.95, 0.84)
+	rim_light.light_energy = 0.24
 	rim_light.shadow_enabled = false
-	rim_light.look_at_from_position(Vector3(0.0, 2.6, 1.6), Vector3.ZERO, Vector3.UP)
+	rim_light.look_at_from_position(Vector3(0.0, 2.8, 1.2), Vector3.ZERO, Vector3.UP)
 	add_child(rim_light)
 
 	# ---- Grounded Shadow-Receiving Kyoto Spa Backdrop Plane (Linen Ottoman / Hinoki Tub) ----
 	backdrop_mesh = MeshInstance3D.new()
 	backdrop_mesh.name = "SpaBackdrop"
 	var q := QuadMesh.new()
-	q.size = Vector2(5.2, 3.1)
+	q.size = Vector2(5.9, 3.55)
 	backdrop_mesh.mesh = q
-	backdrop_mesh.position = Vector3(0.0, 0.0, -0.42)
+	backdrop_mesh.position = Vector3(0.0, 0.0, -1.05)
 	backdrop_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	backdrop_mat = StandardMaterial3D.new()
 	backdrop_mat.albedo_texture = _tex_cushion
-	backdrop_mat.roughness = 0.94
+	backdrop_mat.albedo_color = Color(0.84, 0.80, 0.76)
+	backdrop_mat.roughness = 0.96
 	backdrop_mat.metallic = 0.0
 	backdrop_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	backdrop_mesh.material_override = backdrop_mat
@@ -120,7 +118,7 @@ func set_stage_visuals(stage_id: String, wetness: float) -> void:
 	if backdrop_mat:
 		backdrop_mat.albedo_texture = _tex_hinoki if stage_id == "soak" else _tex_cushion
 	if key_light:
-		key_light.light_energy = 1.42 if stage_id == "soak" else 1.58
+		key_light.light_energy = 0.86 if stage_id == "soak" else 0.94
 
 func load_client(client_dict: Dictionary) -> void:
 	var cid: String = client_dict["id"]

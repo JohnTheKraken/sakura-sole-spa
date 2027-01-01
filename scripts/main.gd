@@ -643,6 +643,7 @@ func _build_salon_ui() -> void:
 	stage_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stage_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage_container.clip_contents = true
+	stage_container.resized.connect(_sync_viewport_update_mode)
 	workspace.add_child(stage_container)
 
 	var svc := SubViewportContainer.new()
@@ -652,9 +653,11 @@ func _build_salon_ui() -> void:
 	stage_container.add_child(svc)
 
 	sub_viewport = SubViewport.new()
+	sub_viewport.size = Vector2i(1280, 720)
+	sub_viewport.own_world_3d = true
 	sub_viewport.handle_input_locally = false
 	sub_viewport.msaa_3d = Viewport.MSAA_4X
-	sub_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	sub_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	svc.add_child(sub_viewport)
 
 	stage_3d = Foot3DStage.new()
@@ -920,9 +923,19 @@ func _build_summary_modal() -> void:
 # 4. SESSION LIFECYCLE & GAMEPLAY PHYSICS
 # =========================================================================
 
+func _sync_viewport_update_mode() -> void:
+	if not sub_viewport:
+		return
+	var can_render: bool = in_session and salon_screen != null and salon_screen.visible \
+		and stage_container != null and stage_container.size.x >= 64.0 and stage_container.size.y >= 64.0
+	var target_mode := SubViewport.UPDATE_WHEN_VISIBLE if can_render else SubViewport.UPDATE_DISABLED
+	if sub_viewport.render_target_update_mode != target_mode:
+		sub_viewport.render_target_update_mode = target_mode
+
 func _show_lobby() -> void:
 	in_session = false
 	salon_screen.visible = false
+	_sync_viewport_update_mode()
 	summary_modal.visible = false
 	lobby_screen.visible = true
 	_refresh_lobby()
@@ -934,6 +947,7 @@ func _start_session(cid: String, chosen_mode: String) -> void:
 	lobby_screen.visible = false
 	summary_modal.visible = false
 	salon_screen.visible = true
+	_sync_viewport_update_mode()
 
 	stage_id = "oil_glide" if mode == "free" else "soak"
 	tool_id = "oil_glide" if mode == "free" else "soak_hand"
@@ -1159,6 +1173,7 @@ func _try_grab_toe(screen_pos: Vector2) -> void:
 func _process(delta: float) -> void:
 	if not in_session:
 		return
+	_sync_viewport_update_mode()
 
 	session_time += delta
 	breath_phase = fmod(breath_phase + delta * 1.45, TAU)

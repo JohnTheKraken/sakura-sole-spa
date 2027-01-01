@@ -29,6 +29,12 @@ func _ready() -> void:
 	_player.play()
 	_playback = _player.get_stream_playback() as AudioStreamGeneratorPlayback
 
+func _exit_tree() -> void:
+	_playback = null
+	if _player:
+		_player.stop()
+		_player.stream = null
+
 func set_muted(m: bool) -> void:
 	muted = m
 	if _player:

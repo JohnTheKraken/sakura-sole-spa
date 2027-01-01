@@ -86,9 +86,10 @@ jobs:
             "date": "${DATE}",
             "size": ${SIZE},
             "notes": [
-              "Full native Windows rebuild in Godot 4.8 Forward+ with true sss_mode_skin dermal Subsurface Scattering, SSAO, 4x MSAA, and 4096px soft directional shadows",
-              "Rebuilt all 4 guests' 3D feet directly from the artist-sculpted CC0 MakeHuman/MPFB2 human base mesh with distinct bone structures, arch vaults, toe formulas, glass-smooth 3D gel toenails, and polar-fitted 3D anklets",
-              "GPU-accelerated soft-tissue indentation & MakeHuman-weighted 5-toe 3D articulation, live 256x256 oil clearcoat & warmth painting, 24 emotion portraits, 5-stage Kyoto spa ritual, and Free Relaxation mode"
+              "Fixed Windows startup crash immediately after the Godot boot splash caused by Forward+ SSAO allocating mipmaps on a hidden 1x1 SubViewport during the Lobby screen",
+              "Guarded 3D SubViewport rendering on Lobby, minimize, and tiny window resizes, plus clean audio teardown on exit",
+              "Balanced Kyoto studio 3-point lighting, ACES tonemap exposure, and dermal SSS depth so fair & tan skin tones show natural arch/toe-cleft depth without highlight washout",
+              "Fixed Sole View calf clipping behind the linen spa towel backdrop"
             ],
             "download": "https://github.com/JohnTheKraken/sakura-sole-spa/releases/download/${RELEASE_TAG}/SakuraSoleSpa-Portable.zip",
             "hash": "${HASH}"
@@ -111,9 +112,9 @@ jobs:
           else
             gh release create "$RELEASE_TAG" \
               --title "Sakura Sole Spa ${VERSION}" \
-              --notes "- Full native Windows rebuild of Sakura Sole Spa in Godot 4.8 Forward+ (Vulkan/D3D12)
-          - Genuine artist-sculpted CC0 MakeHuman/MPFB2 3D feet (Hana, Ren, Aoi, Yuki) with unique bone structure, arch vault, toe formulas, 3D gel nails & anklets
-          - Real sss_mode_skin Subsurface Scattering, GPU soft-tissue squish & per-toe 3D articulation
+              --notes "- Fixed Windows startup crash right after the Godot boot splash (disabled hidden 3D SubViewport while on Lobby / tiny window sizes so Forward+ SSAO never allocates on a 1x1 framebuffer)
+          - Balanced Kyoto studio lighting, ACES exposure, and dermal SSS shading for natural porcelain & sun-kissed skin tones
+          - Fixed Sole View calf clipping behind the linen spa towel backdrop
           - Packaged as Game/SakuraSoleSpa.exe + Game/SakuraSoleSpa.pck inside SakuraSoleSpa-Portable.zip for Kraken Launcher" \
               "${ASSETS[@]}"
           fi

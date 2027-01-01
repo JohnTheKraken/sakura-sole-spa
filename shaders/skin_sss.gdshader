@@ -96,10 +96,10 @@ void fragment() {
 	NORMAL_MAP_DEPTH = normal_scale;
 
 	// True Godot 4 Forward+ Screen-Space Subsurface Scattering (sss_mode_skin)!
-	SSS_STRENGTH = sss_strength;
+	SSS_STRENGTH = sss_strength * 0.68;
 	SSS_TRANSMITTANCE_COLOR = vec4(sss_tint, 1.0);
-	SSS_TRANSMITTANCE_DEPTH = 0.22;
-	SSS_TRANSMITTANCE_BOOST = 0.18;
+	SSS_TRANSMITTANCE_DEPTH = 0.18;
+	SSS_TRANSMITTANCE_BOOST = 0.05;
 
 	// Subtle basalt warmth emission
 	EMISSION = warm * 0.16;
